@@ -518,54 +518,72 @@ async function syncMessengerFromGmail() {
   }
 }
 
-// --- Live Auto-Sync: Pulls upcoming Google Calendar events every 30 seconds ---
+// --- Live Auto-Sync: Pulls upcoming Google Calendar events (current year + next year ONLY) ---
 async function syncGoogleCalendar() {
   try {
-    const { stdout } = await execFileAsync(
-      'gcalendar',
-      ['readonly', 'events', '--max', '12', '--json'],
-      { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
-    );
-    const parsed = JSON.parse(stdout || '[]');
-    const list = Array.isArray(parsed) ? parsed : [];
-
     const nowDate = new Date();
+    const startIso = nowDate.toISOString();
+    const endIso = `${nowDate.getFullYear() + 1}-12-31T23:59:59Z`;
+
+    const fetchCal = async (calId) => {
+      try {
+        const { stdout } = await execFileAsync(
+          'gcalendar',
+          ['readonly', 'events', '--cal', calId, '--start', startIso, '--end', endIso, '--max', '25', '--json'],
+          { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
+        );
+        const parsed = JSON.parse(stdout || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const primaryList = await fetchCal('primary');
+    const allEvents = [...primaryList].sort((a, b) => {
+      const ta = new Date(a.start?.dateTime || a.start?.date || 0).getTime();
+      const tb = new Date(b.start?.dateTime || b.start?.date || 0).getTime();
+      return ta - tb;
+    });
+
     const todayStr = nowDate.toISOString().slice(0, 10);
+    const maxYear = nowDate.getFullYear() + 1;
     const seen = new Set();
     const details = [];
     let todayCount = 0;
 
-    for (const ev of list) {
+    for (const ev of allEvents) {
       const title = String(ev.summary || '').trim();
       if (!title || title === 'Happy birthday!') continue;
       const rawStart = ev.start?.dateTime || ev.start?.date || '';
       if (!rawStart) continue;
+
+      const d = new Date(rawStart);
+      if (Number.isNaN(d.getTime()) || d.getFullYear() > maxYear) continue;
+
       const dedupeKey = `${title}|${rawStart}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
 
       if (rawStart.slice(0, 10) === todayStr) todayCount++;
 
-      const d = new Date(rawStart);
       const isDateOnly = !ev.start?.dateTime;
-      const timeLabel = !Number.isNaN(d.getTime())
-        ? isDateOnly
-          ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-          : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-        : rawStart;
+      const timeLabel = isDateOnly
+        ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
       const note = String(ev.description || ev.location || 'Scheduled on Google Calendar').trim();
       details.push({ who: title, time: timeLabel, text: note });
-      if (details.length >= 6) break;
+      if (details.length >= 10) break;
     }
 
     upsertSummary('gcalendar', {
       status: 'connected',
       headline: todayCount
-        ? `${todayCount} event${todayCount === 1 ? '' : 's'} scheduled today (${details.length} upcoming synced).`
+        ? `${todayCount} event${todayCount === 1 ? '' : 's'} scheduled today (${details.length} upcoming in ${nowDate.getFullYear()}–${maxYear}).`
         : details.length
-          ? `Today is clear — ${details.length} upcoming event${details.length === 1 ? '' : 's'} synced from Google Calendar.`
-          : 'Today is clear — 0 upcoming events on Google Calendar.',
+          ? `Today is clear — ${details.length} upcoming event${details.length === 1 ? '' : 's'} in ${nowDate.getFullYear()}–${maxYear}.`
+          : `Today is clear — 0 upcoming events in ${nowDate.getFullYear()}–${maxYear}.`,
       details
     });
   } catch {
@@ -580,5 +598,5 @@ server.listen(PORT, HOST, () => {
   syncMessengerFromGmail();
   syncGoogleCalendar();
   setInterval(syncMessengerFromGmail, 30_000);
-  setInterval(syncGoogleCalendar, 30_000);
+  setInterval(syncGoogleCalendar, 15_000);
 });
