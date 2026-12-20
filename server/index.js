@@ -281,7 +281,10 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const to = String(body.to || '').trim();
       const subject = String(body.subject || '').trim();
-      const message = String(body.body || '').trim();
+      const rawMessage = String(body.body || '').trim();
+      const message = /richard\s+belen/i.test(rawMessage)
+        ? rawMessage
+        : `${rawMessage}\n\nBest regards,\nRichard Belen`;
 
       if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(to)) {
         return sendJson(res, 400, { error: 'Please enter a valid recipient email address.' });

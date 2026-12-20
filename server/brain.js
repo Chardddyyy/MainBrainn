@@ -542,6 +542,13 @@ export async function processCommand(rawText, precomputedAiReply = null) {
   return { reply: fallback, triggeredAgents: [], action: 'chat' };
 }
 
+function ensureRichardSignature(body) {
+  const cleaned = String(body || '')
+    .replace(/\n*\s*(?:best regards|kind regards|regards|sincerely|cheers),?\s*(?:\n.*)?$/i, '')
+    .trim();
+  return `${cleaned}\n\nBest regards,\nRichard Belen`;
+}
+
 /**
  * Parses a natural-language email instruction into { to, subject, body } for real Gmail sending.
  */
@@ -554,8 +561,11 @@ export async function prepareEmailDraft(task) {
   const apiKey = process.env.GEMINI_API_KEY || getSetting('gemini_api_key', '');
   if (apiKey) {
     try {
-      const prompt = `Extract a ready-to-send email from Master's request: "${cleanTask}".
-Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject","body":"polite concise email body signed off appropriately"}`;
+      const prompt = `Extract a ready-to-send email from Richard Belen's request: "${cleanTask}".
+Always end the email body with:
+Best regards,
+Richard Belen
+Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject","body":"polite concise email body ending with Best regards,\\nRichard Belen"}`;
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
@@ -577,7 +587,7 @@ Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject
               type: 'send_email',
               to: String(parsed.to).trim(),
               subject: String(parsed.subject).trim(),
-              body: String(parsed.body).trim()
+              body: ensureRichardSignature(parsed.body)
             };
           }
         }
@@ -590,8 +600,11 @@ Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject
   return {
     type: 'send_email',
     to: fallbackTo,
-    subject: 'Message from Richard',
-    body: cleanTask.replace(fallbackTo, '').replace(/^(send\s+(an?\s+)?(email|message)\s+to\s*)/i, '').trim() || 'Hello, reaching out to connect with you.'
+    subject: 'Message from Richard Belen',
+    body: ensureRichardSignature(
+      cleanTask.replace(fallbackTo, '').replace(/^(send\s+(an?\s+)?(email|message)\s+to\s*)/i, '').trim() ||
+        'Hello, reaching out to connect with you.'
+    )
   };
 }
 
