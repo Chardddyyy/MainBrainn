@@ -312,13 +312,9 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/settings' && method === 'PATCH') {
       const body = await readJsonBody(req);
+      // Only allow non-sensitive UI preferences via HTTP; API keys are configured strictly server-side in .env
       if (typeof body.voice_enabled === 'boolean') setSetting('voice_enabled', String(body.voice_enabled));
       if (typeof body.continuous_mode === 'boolean') setSetting('continuous_mode', String(body.continuous_mode));
-      if (typeof body.elevenlabs_api_key === 'string') setSetting('elevenlabs_api_key', body.elevenlabs_api_key.trim());
-      if (typeof body.gemini_api_key === 'string') setSetting('gemini_api_key', body.gemini_api_key.trim());
-      if (typeof body.elevenlabs_voice_id === 'string' && body.elevenlabs_voice_id.trim()) {
-        setSetting('elevenlabs_voice_id', body.elevenlabs_voice_id.trim());
-      }
       return sendJson(res, 200, { state: getFullState() });
     }
 

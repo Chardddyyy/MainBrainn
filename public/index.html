@@ -23,15 +23,13 @@
       <a href="#team" data-page-link="team">Team</a>
       <a href="#progress" data-page-link="progress">Progress</a>
       <a href="#queue" data-page-link="queue">Queue</a>
-      <a href="#activity" data-page-link="activity">Activity</a>
-      <button type="button" class="nav-link-btn" id="openVoiceModalBtn">Settings</button>
     </nav>
   </header>
 
   <!-- PAGE: Home (Full-Screen 3D Voice Orb — Zero Scrolling) -->
   <section class="page page-home active" id="page-home" data-page="home" aria-label="Home">
     <div class="orb-stage" id="orbStage" title="Tap to talk">
-      <!-- Pop-up Voice & Active Agent Circle (appears smoothly when talking or dispatching) -->
+      <!-- Pop-up Voice & Active Agent Circle -->
       <div class="orb-popup-circle" id="orbPopupCircle" aria-hidden="true">
         <div class="popup-ring-outer"></div>
         <div class="popup-ring-inner"></div>
@@ -61,7 +59,7 @@
           type="text"
           autocomplete="off"
           aria-label="Ask Main Brain"
-          placeholder="Ask anything — e.g. run video pipeline, check email, cut GTA 6 clips..."
+          placeholder="Ask anything — or say Hey MainBrain..."
         >
 
         <button type="submit" class="send-btn">Send</button>
@@ -69,47 +67,18 @@
     </div>
   </section>
 
-  <!-- Minimal Voice & AI Settings Modal -->
-  <div class="modal-backdrop" id="voiceModal" hidden>
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle">
-      <div class="modal-head">
-        <h3 id="voiceModalTitle">AI & Voice Settings</h3>
-        <button type="button" class="text-btn" id="closeVoiceModalBtn" aria-label="Close">Close</button>
-      </div>
-      <p class="modal-note">
-        Saved locally in your SQLite database. Add your Gemini API key for unlimited AI answers and your ElevenLabs key for voice <code>NoLUBf40dkvyOmP4uxfh</code>.
-      </p>
-      <form class="modal-form" id="elevenLabsForm">
-        <label class="field">
-          <span>Gemini API Key (for answering any question)</span>
-          <input id="geminiApiKeyInput" type="password" placeholder="AIza..." autocomplete="off">
-        </label>
-        <label class="field">
-          <span>ElevenLabs Voice ID</span>
-          <input id="elVoiceIdInput" type="text" value="NoLUBf40dkvyOmP4uxfh" autocomplete="off">
-        </label>
-        <label class="field">
-          <span>ElevenLabs API Key</span>
-          <input id="elApiKeyInput" type="password" placeholder="sk_..." autocomplete="off">
-        </label>
-        <div class="modal-actions">
-          <span class="modal-status" id="elStatusText">Browser voice · Live web Q&A</span>
-          <button type="button" class="text-btn" id="testVoiceBtn">Test voice</button>
-          <button type="submit" class="send-btn">Save</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- PAGE: Team -->
+  <!-- PAGE: Team (Visual AI Office with Complete Amenities + 10 Agents) -->
   <main class="page page-inner" id="page-team" data-page="team" hidden>
-    <div class="workspace">
+    <div class="workspace workspace-wide">
       <section class="section">
         <div class="section-head">
-          <h2>Team</h2>
-          <span class="section-meta" id="teamSummary">10 active</span>
+          <h2>AI Office</h2>
+          <span class="section-meta" id="teamSummary">10 active · Click any bot to run</span>
         </div>
-        <div id="agentGroups"></div>
+        <div class="office-frame">
+          <svg id="officeSvg" viewBox="0 0 1240 340" role="img" aria-label="AI Employees Visual Office with full amenities and 10 working bots"></svg>
+        </div>
+        <div class="workspace-narrow" id="agentGroups"></div>
       </section>
     </div>
   </main>
@@ -144,19 +113,6 @@
           <button type="submit" class="text-btn">Add</button>
         </form>
         <div id="queueList"></div>
-      </section>
-    </div>
-  </main>
-
-  <!-- PAGE: Activity -->
-  <main class="page page-inner" id="page-activity" data-page="activity" hidden>
-    <div class="workspace">
-      <section class="section">
-        <div class="section-head">
-          <h2>Activity</h2>
-          <span class="section-meta" id="runsSummary">0 runs</span>
-        </div>
-        <ul class="activity-list" id="logList"></ul>
       </section>
     </div>
   </main>

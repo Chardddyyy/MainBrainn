@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { VoiceOrb3D } from './orb3d.js';
+import { VisualOffice } from './office.js';
 import { VoiceEngine } from './voice.js';
 
 const PLATFORMS = ['TikTok', 'Facebook Reels', 'Discord', 'Facebook Page', 'IT & Business Pages'];
@@ -13,13 +14,17 @@ const runningAgents = new Set();
 let voiceState = 'idle';
 let popupHideTimer = null;
 
-// Initialize 3D Organic Blue-to-Magenta Voice Orb
+// Initialize Global 3D Pink Particle Background + Compact Home Voice Orb
 const orb = new VoiceOrb3D($('orb3dContainer'));
+
+// Initialize Visual AI Office on Team Page
+const office = new VisualOffice($('officeSvg'), {
+  onSelectAgent: (agentId) => handleRunAgent(agentId)
+});
 
 // Initialize Always-On Wake-Word + Universal Voice Engine ("Hey", "Hey MainBrain", "MainBrain", "Brain")
 const voice = new VoiceEngine({
   onLiveTranscript: (text) => {
-    // Write your spoken words live into the text input between Speak and Send!
     $('cmdInput').value = text;
   },
   onAudioRecorded: async (audioBase64, mimeType, clipMode, signal) => {
@@ -29,30 +34,36 @@ const voice = new VoiceEngine({
     try {
       const res = await api.sendVoiceAudio(audioBase64, mimeType, clipMode, signal);
       if (signal?.aborted) return;
-      // In quiet standby, ignore background noise that didn't say "Hey", "MainBrain", or "Brain"
-      if (clipMode === 'standby' && !res.woke) {
-        return;
-      }
+      if (clipMode === 'standby' && !res.woke) return;
 
-      // Show the exact transcribed words in the text field between Speak and Send
       if (res.transcript) {
         $('cmdInput').value = res.transcript;
       }
 
-      // Woke up or answered! Keep Main Brain awake for 22s for follow-up questions
       voice.keepAwake(22000);
       orb.pulseBurst();
 
       if (res.triggeredAgents?.length) {
-        res.triggeredAgents.forEach((id) => runningAgents.add(id));
+        res.triggeredAgents.forEach((id) => {
+          runningAgents.add(id);
+          office.setAgentBubble(id, 'Working...', 99999);
+        });
         const names = res.triggeredAgents.map((id) => getAgent(id)?.short_name || id);
+        office.setBossBubble(`Dispatched ${names.length} bot${names.length === 1 ? '' : 's'}`);
         showPopupCircle('Working', names, res.reply);
         renderAgents();
+        office.render(appState?.agents || [], runningAgents);
+
         setTimeout(() => {
-          res.triggeredAgents.forEach((id) => runningAgents.delete(id));
+          res.triggeredAgents.forEach((id) => {
+            runningAgents.delete(id);
+            const a = getAgent(id);
+            office.setAgentBubble(id, a ? a.sample_result.split('.')[0] : 'Done!', 6500);
+          });
           renderAgents();
+          office.render(appState?.agents || [], runningAgents);
           schedulePopupHide(2600);
-        }, 1800);
+        }, 1600);
       } else if (res.reply) {
         showPopupCircle('Main Brain', [], res.reply);
         schedulePopupHide(5000);
@@ -82,7 +93,7 @@ const voice = new VoiceEngine({
       micBtn.classList.add('listening');
       micBtn.setAttribute('aria-pressed', 'true');
       micLabel.textContent = 'Stop';
-      $('cmdInput').placeholder = 'Listening — speak now (auto-sends when you pause)...';
+      $('cmdInput').placeholder = 'Listening — speak now...';
       showPopupCircle('Listening', []);
     } else if (state === 'thinking') {
       micBtn.classList.remove('listening');
@@ -93,14 +104,14 @@ const voice = new VoiceEngine({
       micBtn.classList.remove('listening');
       micBtn.setAttribute('aria-pressed', 'false');
       micLabel.textContent = 'Speak';
-      $('cmdInput').placeholder = 'Ask anything — e.g. run video pipeline, check email, cut GTA 6 clips...';
+      $('cmdInput').placeholder = 'Ask anything — or say Hey MainBrain...';
       const activeNames = [...runningAgents].map((id) => getAgent(id)?.short_name || id);
       showPopupCircle('Speaking', activeNames);
     } else {
       micBtn.classList.remove('listening');
       micBtn.setAttribute('aria-pressed', 'false');
       micLabel.textContent = 'Speak';
-      $('cmdInput').placeholder = 'Ask anything — e.g. run video pipeline, check email, cut GTA 6 clips...';
+      $('cmdInput').placeholder = 'Ask anything — or say Hey MainBrain...';
       if (runningAgents.size === 0) {
         schedulePopupHide();
       }
@@ -135,14 +146,6 @@ function schedulePopupHide(delay = 2200) {
   }, delay);
 }
 
-function setCaption(text) {
-  const el = $('hudText');
-  if (el) el.textContent = text;
-  if ($('popupReply') && text) {
-    $('popupReply').textContent = text;
-  }
-}
-
 function getAgent(id) {
   return appState?.agents?.find((a) => a.id === id) || null;
 }
@@ -153,10 +156,9 @@ function getAgentName(id) {
 
 function renderSummaries() {
   if (!appState) return;
-  $('teamSummary').textContent = `${appState.stats.activeAgents} of ${appState.stats.totalAgents} active`;
+  $('teamSummary').textContent = `${appState.stats.activeAgents} of ${appState.stats.totalAgents} active · Click any bot to run`;
   $('progressSummary').textContent = `${appState.stats.activeProjects ?? 0} in progress`;
   $('queueSummary').textContent = `${appState.stats.waitingQueue} waiting`;
-  $('runsSummary').textContent = `${appState.stats.totalRuns} runs`;
 }
 
 function renderAgents() {
@@ -293,68 +295,47 @@ function renderQueue() {
     .join('');
 }
 
-function renderLogs() {
-  if (!appState) return;
-  const logs = (appState.logs || []).slice(0, 18);
-  if (!logs.length) {
-    $('logList').innerHTML = '<li class="empty-note">No activity yet.</li>';
-    return;
-  }
-  $('logList').innerHTML = logs
-    .map((entry) => {
-      const timeOnly = String(entry.created_at || '').split(' ')[1]?.slice(0, 5) || '';
-      return `
-        <li class="activity-item">
-          <span class="activity-time">${esc(timeOnly)}</span>
-          <div>
-            <span class="activity-actor">${esc(entry.actor)}</span>
-            <span class="activity-msg">${esc(entry.message)}</span>
-          </div>
-        </li>`;
-    })
-    .join('');
-}
-
 function applyState(state) {
   appState = state;
   renderSummaries();
   renderAgents();
   renderProjects();
   renderQueue();
-  renderLogs();
+  office.render(state.agents, runningAgents);
 
-  if ($('voiceEnabledToggle')) $('voiceEnabledToggle').checked = state.settings.voice_enabled;
   voice.setVoiceEnabled(state.settings.voice_enabled);
   voice.setElevenLabsReady(Boolean(state.settings.elevenlabs_configured));
-  if ($('elVoiceIdInput') && state.settings.elevenlabs_voice_id) {
-    $('elVoiceIdInput').value = state.settings.elevenlabs_voice_id;
-  }
-  if ($('elStatusText')) {
-    const vStr = state.settings.elevenlabs_configured ? 'ElevenLabs' : 'Browser voice';
-    const aiStr = state.settings.gemini_configured ? 'Gemini AI' : 'Live web Q&A';
-    $('elStatusText').textContent = `${vStr} · ${aiStr}`;
-  }
 }
 
 async function handleCommand(text) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  setCaption(`"${clean}"`);
   orb.pulseBurst();
+  showPopupCircle('Thinking', [], clean);
 
   try {
     const res = await api.sendCommand(clean);
     if (res.triggeredAgents?.length) {
-      res.triggeredAgents.forEach((id) => runningAgents.add(id));
+      res.triggeredAgents.forEach((id) => {
+        runningAgents.add(id);
+        office.setAgentBubble(id, 'Working...', 99999);
+      });
       const names = res.triggeredAgents.map((id) => getAgent(id)?.short_name || id);
+      office.setBossBubble(`Running ${names.length} bot${names.length === 1 ? '' : 's'}`);
       showPopupCircle('Working', names, res.reply);
       renderAgents();
+      office.render(appState?.agents || [], runningAgents);
 
       setTimeout(() => {
-        res.triggeredAgents.forEach((id) => runningAgents.delete(id));
+        res.triggeredAgents.forEach((id) => {
+          runningAgents.delete(id);
+          const a = getAgent(id);
+          office.setAgentBubble(id, a ? a.sample_result.split('.')[0] : 'Done!', 6500);
+        });
         renderAgents();
+        office.render(appState?.agents || [], runningAgents);
         schedulePopupHide(2600);
-      }, 1800);
+      }, 1600);
     } else {
       showPopupCircle('Main Brain', [], res.reply);
       schedulePopupHide(4200);
@@ -363,7 +344,8 @@ async function handleCommand(text) {
     applyState(res.state);
     voice.speak(res.reply);
   } catch (err) {
-    setCaption(err.message);
+    showPopupCircle('Notice', [], err.message);
+    schedulePopupHide(3000);
   }
 }
 
@@ -372,35 +354,40 @@ async function handleRunAgent(agentId) {
   const agent = getAgent(agentId);
   if (agent && !agent.is_enabled) {
     const msg = `${agent.name} is switched off.`;
-    setCaption(msg);
+    office.setBossBubble(`${agent.short_name} is off`);
     voice.speak(msg);
     return;
   }
 
   runningAgents.add(agentId);
   orb.pulseBurst();
+  office.setBossBubble(`Assigned ${agent?.short_name || agentId}`);
+  office.setAgentBubble(agentId, 'Working...', 99999);
   showPopupCircle('Running', [agent?.short_name || agentId]);
   renderAgents();
-  setCaption(`Running ${agent?.name || agentId}...`);
+  office.render(appState?.agents || [], runningAgents);
 
   try {
     const res = await api.runAgent(agentId);
     setTimeout(() => {
       runningAgents.delete(agentId);
+      office.setAgentBubble(agentId, res.agent.sample_result.split('.')[0], 6500);
+      office.setBossBubble(`${res.agent.short_name} finished!`);
       applyState(res.state);
-      setCaption(res.agent.sample_result);
       voice.speak(res.reply);
-      schedulePopupHide(1400);
+      schedulePopupHide(1600);
     }, 1000);
   } catch (err) {
     runningAgents.delete(agentId);
     if (err.data?.state) applyState(err.data.state);
     renderAgents();
-    setCaption(err.message);
+    office.render(appState?.agents || [], runningAgents);
     if (err.data?.blocked) {
-      showPopupCircle('Waiting for creator', [agent?.short_name || agentId]);
+      office.setAgentBubble(agentId, 'Waiting for creator!', 5500);
+      office.setBossBubble('Creator must finish first');
+      showPopupCircle('Waiting for creator', [agent?.short_name || agentId], err.message);
       voice.speak(err.message);
-      schedulePopupHide(2600);
+      schedulePopupHide(3000);
     }
   }
 }
@@ -422,11 +409,13 @@ async function runProjectStep(projectId) {
         ? `${leadName} reached ${nextProgress}% and is ready for review.`
         : `${leadName} advanced progress to ${nextProgress}%.`;
 
-  activeTeam.forEach((id) => runningAgents.add(id));
+  activeTeam.forEach((id) => {
+    runningAgents.add(id);
+    office.setAgentBubble(id, `${nextProgress}% working...`, 99999);
+  });
   orb.pulseBurst();
-  showPopupCircle(`${nextProgress}%`, activeTeam.map((id) => getAgent(id)?.short_name || id));
   renderAgents();
-  setCaption(`${proj.title} — ${nextUpdate}`);
+  office.render(appState?.agents || [], runningAgents);
 
   setTimeout(async () => {
     try {
@@ -435,19 +424,21 @@ async function runProjectStep(projectId) {
         stage: nextStage,
         current_update: nextUpdate
       });
-      activeTeam.forEach((id) => runningAgents.delete(id));
+      activeTeam.forEach((id) => {
+        runningAgents.delete(id);
+        office.setAgentBubble(id, nextStage === 'completed' ? 'Done! 100%' : `${nextProgress}%`, 6000);
+      });
       applyState(res.state);
       voice.speak(`Update on ${proj.title}. ${nextUpdate}`);
-      schedulePopupHide(1600);
-    } catch (err) {
+    } catch {
       activeTeam.forEach((id) => runningAgents.delete(id));
       renderAgents();
-      setCaption(err.message);
+      office.render(appState?.agents || [], runningAgents);
     }
-  }, 1200);
+  }, 1100);
 }
 
-// Click the Home orb area to start/stop talking
+// Home Orb click-to-talk
 $('orbStage').addEventListener('click', () => {
   orb.pulseBurst();
   voice.toggleListening();
@@ -463,20 +454,6 @@ $('cmdForm').addEventListener('submit', (e) => {
   handleCommand(val);
 });
 
-$('voiceEnabledToggle')?.addEventListener('change', async (e) => {
-  const checked = e.target.checked;
-  voice.setVoiceEnabled(checked);
-  const res = await api.updateSettings({ voice_enabled: checked });
-  applyState(res.state);
-});
-
-$('continuousToggle')?.addEventListener('change', async (e) => {
-  const checked = e.target.checked;
-  voice.setContinuousMode(checked);
-  setCaption(checked ? 'Hands-free listening on. Speak whenever you are ready.' : 'Hands-free paused.');
-  await api.updateSettings({ continuous_mode: checked });
-});
-
 $('projectForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = $('projectInput');
@@ -485,11 +462,6 @@ $('projectForm').addEventListener('submit', async (e) => {
   input.value = '';
   const res = await api.createProject(title);
   applyState(res.state);
-  const names = (res.triggeredAgents || []).map((id) => getAgent(id)?.short_name || id);
-  orb.pulseBurst();
-  showPopupCircle('Assigned', names);
-  schedulePopupHide(2200);
-  setCaption(`Assigned "${title}" to ${names.join(', ')}.`);
 });
 
 $('draftForm').addEventListener('submit', async (e) => {
@@ -511,7 +483,7 @@ document.addEventListener('click', async (e) => {
   } else if (btn.dataset.toggle) {
     const res = await api.toggleAgent(btn.dataset.toggle);
     applyState(res.state);
-    setCaption(`${res.agent.name} is now ${res.agent.is_enabled ? 'on' : 'off'}.`);
+    office.setBossBubble(`${res.agent.short_name} ${res.agent.is_enabled ? 'on' : 'off'}`);
   } else if (btn.dataset.projWork) {
     runProjectStep(Number(btn.dataset.projWork));
   } else if (btn.dataset.projComplete) {
@@ -531,17 +503,13 @@ document.addEventListener('click', async (e) => {
     try {
       const res = await api.updateQueueItem(Number(btn.dataset.post), { status: 'posted' });
       applyState(res.state);
-      const msg = `Posted to ${res.item.platforms.join(', ')}.`;
-      setCaption(msg);
-      voice.speak(msg);
-    } catch (err) {
-      setCaption(err.message);
+      voice.speak(`Posted to ${res.item.platforms.join(', ')}.`);
+    } catch {
+      // Ignore
     }
   } else if (btn.dataset.delete) {
     const res = await api.deleteQueueItem(Number(btn.dataset.delete));
     applyState(res.state);
-  } else if (btn.dataset.quickCmd) {
-    handleCommand(btn.dataset.quickCmd);
   }
 });
 
@@ -558,40 +526,6 @@ document.addEventListener('change', async (e) => {
   applyState(res.state);
 });
 
-$('openVoiceModalBtn')?.addEventListener('click', () => {
-  $('voiceModal').hidden = false;
-});
-
-$('closeVoiceModalBtn').addEventListener('click', () => {
-  $('voiceModal').hidden = true;
-});
-
-$('voiceModal').addEventListener('click', (e) => {
-  if (e.target === $('voiceModal')) $('voiceModal').hidden = true;
-});
-
-$('elevenLabsForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const voiceId = $('elVoiceIdInput').value.trim() || 'NoLUBf40dkvyOmP4uxfh';
-  const apiKey = $('elApiKeyInput').value.trim();
-  const geminiKey = $('geminiApiKeyInput')?.value.trim() || '';
-  const patch = { elevenlabs_voice_id: voiceId };
-  if (apiKey) patch.elevenlabs_api_key = apiKey;
-  if (geminiKey) patch.gemini_api_key = geminiKey;
-  const res = await api.updateSettings(patch);
-  $('elApiKeyInput').value = '';
-  if ($('geminiApiKeyInput')) $('geminiApiKeyInput').value = '';
-  applyState(res.state);
-  $('voiceModal').hidden = true;
-  showPopupCircle('Settings saved', [], 'Main Brain updated.');
-  schedulePopupHide(2200);
-  voice.speak('Settings saved. Main Brain is ready.');
-});
-
-$('testVoiceBtn').addEventListener('click', () => {
-  voice.speak('Main Brain is online and listening to you.');
-});
-
 // Press M anywhere outside inputs to talk
 document.addEventListener('keydown', (e) => {
   if (
@@ -606,8 +540,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// --- Instant Multi-Page Router (Home, Team, Progress, Queue, Activity — Zero Scrolling) ---
-const VALID_PAGES = new Set(['home', 'team', 'progress', 'queue', 'activity']);
+// --- Instant Multi-Page Router (Home, Team, Progress, Queue — Zero Scrolling) ---
+const VALID_PAGES = new Set(['home', 'team', 'progress', 'queue']);
 
 function navigateTo(pageName, updateHash = true) {
   const target = VALID_PAGES.has(pageName) ? pageName : 'home';
@@ -647,13 +581,11 @@ async function boot() {
   try {
     const state = await api.getState();
     applyState(state);
-  } catch (err) {
-    setCaption(`Could not connect to server: ${err.message}`);
+  } catch {
+    showPopupCircle('Offline', [], 'Could not connect to Main Brain server.');
   }
 
-  // Automatically arm hands-free wake-word ("Hey", "MainBrain", "Brain") on page load!
   voice.armAlwaysOn(true);
-  // Also unlock audio + ensure hands-free is armed on first tap/key anywhere on the page
   const ensureHandsFree = () => {
     voice.unlockAudio();
     voice.armAlwaysOn(true);
