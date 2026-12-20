@@ -108,7 +108,7 @@ export class VoiceEngine {
     this.elevenLabsReady = Boolean(ready);
   }
 
-  keepAwake(ms = 18000) {
+  keepAwake(ms = 10000) {
     this.awakeUntil = Date.now() + ms;
   }
 
@@ -191,10 +191,10 @@ export class VoiceEngine {
         return;
       }
 
-      // Higher threshold in standby so room noise never auto-triggers; sensitive when awake
-      const wakeThreshold = Math.max(0.036, this.noiseFloor * 3.2);
-      const awakeThreshold = Math.max(0.018, this.noiseFloor * 2.1);
-      const continueThreshold = Math.max(0.014, this.noiseFloor * 1.7);
+      // Calm standby threshold so background noise or quiet talking never triggers false recordings
+      const wakeThreshold = Math.max(0.055, this.noiseFloor * 4.5);
+      const awakeThreshold = Math.max(0.028, this.noiseFloor * 2.6);
+      const continueThreshold = Math.max(0.018, this.noiseFloor * 1.9);
 
       if (this.isAwakeWindow() || (this.recording && this.currentClipMode === 'awake')) {
         if (this.onAudioLevel) this.onAudioLevel(Math.min(1, rms * 4.5));
@@ -204,7 +204,7 @@ export class VoiceEngine {
 
       if (!this.recording) {
         const thresh = this.isAwakeWindow() ? awakeThreshold : wakeThreshold;
-        const neededFrames = this.isAwakeWindow() ? 2 : 4; // ~170ms sustained voice for standby wake
+        const neededFrames = this.isAwakeWindow() ? 3 : 6; // ~250ms clear direct voice to wake from standby
         if (rms > thresh) {
           this.speechFrames++;
           if (this.speechFrames >= neededFrames) {

@@ -203,7 +203,9 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const WAKE_RE = /\b(hey|hi|main\s*brain|brain)\b/i;
+      // Require an intentional wake phrase ("Hey Brain", "Hi Brain", "MainBrain", "Main Brain")
+      // so casual "hi" / "hey" in background conversation never triggers false wake-ups
+      const WAKE_RE = /\b(main\s*brain|(?:hey|hi|hello|ok|okay|yo)\s+brain)\b/i;
       if (mode === 'standby' && !WAKE_RE.test(transcript)) {
         return sendJson(res, 200, {
           woke: false,
