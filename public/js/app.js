@@ -315,41 +315,10 @@ function openOfficeInspector(entityId) {
   });
 }
 
-function renderMobileOfficeFeed() {
-  const feed = $('officeMobileFeed');
-  if (!feed || !appState) return;
-  const rows = (appState.agents || []).map((a) => {
-    const isRun = runningAgents.has(a.id);
-    const actor = office.actors?.get(a.id);
-    const activity = isRun
-      ? 'Working'
-      : !a.is_enabled
-        ? 'Off'
-        : actor?.activity
-          ? actor.activity
-          : a.waiting_for_creators
-            ? 'Waiting for creator'
-            : 'At desk';
-    return `
-      <div class="mob-agent-row">
-        <div class="mob-agent-left">
-          <span class="row-dot" style="--c:${esc(a.color)}"></span>
-          <span class="mob-agent-name">${esc(a.short_name)}</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px">
-          <span class="mob-agent-state">${esc(activity)}</span>
-          <button type="button" class="text-btn accent" data-office-tap="${esc(a.id)}" ${!a.is_enabled || isRun ? 'disabled' : ''}>Run</button>
-        </div>
-      </div>`;
-  });
-  feed.innerHTML = rows.join('');
-}
-
 function applyState(state) {
   appState = state;
   renderSummaries();
   office.render(state.agents, runningAgents);
-  renderMobileOfficeFeed();
 
   voice.setVoiceEnabled(state.settings.voice_enabled);
   voice.setElevenLabsReady(Boolean(state.settings.elevenlabs_configured));
@@ -459,20 +428,12 @@ $('oiClose')?.addEventListener('click', () => {
 });
 
 document.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-office-tap]');
-  if (btn) openOfficeInspector(btn.dataset.officeTap);
-
   const runBtn = e.target.closest('[data-office-run-now]');
   if (runBtn) {
     if ($('officeInspector')) $('officeInspector').hidden = true;
     handleRunAgent(runBtn.dataset.officeRunNow);
   }
 });
-
-// Keep mobile live status feed synced every 2.5s while on Office page
-setInterval(() => {
-  if (appState && !$('page-team')?.hidden) renderMobileOfficeFeed();
-}, 2500);
 
 // Press M anywhere outside inputs to talk
 document.addEventListener('keydown', (e) => {

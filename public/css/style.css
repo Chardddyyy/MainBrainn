@@ -560,10 +560,6 @@ button {
   display: none;
 }
 
-.office-mobile-feed {
-  display: none;
-}
-
 .section-head {
   display: flex;
   align-items: baseline;
@@ -1013,36 +1009,6 @@ button {
   .office-frame-static.zoomed #officeCanvas {
     width: 860px;
     max-width: none;
-  }
-  .office-mobile-feed {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding-top: 4px;
-  }
-  .mob-agent-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 11px 2px;
-    border-bottom: 1px solid var(--line);
-  }
-  .mob-agent-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .mob-agent-name {
-    font-size: 14px;
-    font-weight: 500;
-    color: #fff;
-  }
-  .mob-agent-state {
-    font-size: 12.5px;
-    color: var(--ink-muted);
-    white-space: nowrap;
   }
   .workspace {
     padding: 12px 16px 72px;
