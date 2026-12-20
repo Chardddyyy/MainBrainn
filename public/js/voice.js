@@ -1,9 +1,9 @@
 /**
- * Pre-Roll Ring-Buffer Always-On Voice Engine (16kHz Mono WAV -> Gemini Audio)
- * - Keeps a continuous 0.6s audio pre-roll buffer in memory so short wake words like "Hey" or "Brain" are NEVER cut off
- * - Automatically resumes AudioContext on any click/tap (fixes Chrome suspended-AudioContext silence bug)
- * - Works on Desktop Chrome, Safari, Brave, Arc, Firefox, Android & iOS (standard WAV, zero MediaRecorder codec issues)
- * - Supports live barge-in while thinking/speaking + ElevenLabs/local OS voice replies
+ * Ultra-Fast Voice Engine (8kHz Pre-Roll WAV -> Gemini + Web Audio ElevenLabs Playback)
+ * - No false background auto-activations from room noise (requires sustained speech frames for wake-word)
+ * - Instant push-to-talk on Speak / Orb / M key with 0.55s snappy pause detection
+ * - Plays ElevenLabs MP3 through unlocked Web AudioContext (never blocked by browser autoplay!)
+ * - Streams live interim text into #cmdInput as you speak
  */
 export class VoiceEngine {
   constructor({ onAudioRecorded, onLiveTranscript, onStateChange, onAudioLevel, onError }) {
@@ -30,23 +30,21 @@ export class VoiceEngine {
     this.sourceNode = null;
     this.sampleRate = 48000;
 
-    // 0.6s rolling pre-roll ring buffer (holds recent Float32 chunks so "Hey" is never clipped!)
+    // 0.5s rolling pre-roll buffer
     this.preRollChunks = [];
     this.preRollSamples = 0;
-    this.maxPreRollSamples = 28800; // updated to 0.6 * sampleRate once AudioContext opens
+    this.maxPreRollSamples = 24000;
 
     this.activeChunks = [];
     this.activeSamples = 0;
     this.currentClipMode = 'standby';
     this.silenceStart = 0;
     this.heardSpeechInClip = false;
-    this.bargeFrames = 0;
-    this.noiseFloor = 0.008;
+    this.speechFrames = 0;
+    this.noiseFloor = 0.012;
 
     this.abortController = null;
-    this.audioEl = new Audio();
-    this.audioEl.preload = 'auto';
-    this.currentAudioUrl = null;
+    this.activeSource = null; // Web AudioBufferSourceNode for ElevenLabs playback
     this.currentUtter = null;
     this.speakTimer = null;
     this.preferredVoice = null;
@@ -58,22 +56,21 @@ export class VoiceEngine {
     }
   }
 
-  unlockAudio() {
-    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+  ensureAudioCtx() {
+    if (!this.audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.audioCtx = new AC();
+    }
+    if (this.audioCtx.state === 'suspended') {
       this.audioCtx.resume().catch(() => {});
     }
+    return this.audioCtx;
+  }
+
+  unlockAudio() {
+    this.ensureAudioCtx();
     if (this.audioUnlocked) return;
     this.audioUnlocked = true;
-    // Unlock HTMLAudioElement for ElevenLabs MP3 playback
-    try {
-      this.audioEl.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-      this.audioEl.volume = 0;
-      const p = this.audioEl.play();
-      if (p && p.then) p.then(() => { this.audioEl.pause(); this.audioEl.volume = 1; }).catch(() => { this.audioEl.volume = 1; });
-    } catch {
-      this.audioEl.volume = 1;
-    }
-    // Unlock browser fallback TTS
     if (this.ttsSupported) {
       try {
         const primer = new SpeechSynthesisUtterance('');
@@ -111,7 +108,7 @@ export class VoiceEngine {
     this.elevenLabsReady = Boolean(ready);
   }
 
-  keepAwake(ms = 22000) {
+  keepAwake(ms = 18000) {
     this.awakeUntil = Date.now() + ms;
   }
 
@@ -120,17 +117,11 @@ export class VoiceEngine {
   }
 
   async armAlwaysOn(silentIfBlocked = true) {
-    // If already armed, make sure AudioContext is resumed!
     if (this.alwaysOnArmed) {
-      if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        await this.audioCtx.resume().catch(() => {});
-      }
+      this.ensureAudioCtx();
       return true;
     }
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return false;
-    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
 
     try {
       if (!this.stream || !this.stream.active) {
@@ -158,41 +149,29 @@ export class VoiceEngine {
   }
 
   setupAudioCapture(stream) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!this.audioCtx) this.audioCtx = new AC();
-    if (this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume().catch(() => {});
-    }
+    const ctx = this.ensureAudioCtx();
+    this.sampleRate = ctx.sampleRate || 48000;
+    this.maxPreRollSamples = Math.round(this.sampleRate * 0.5);
 
-    this.sampleRate = this.audioCtx.sampleRate || 48000;
-    this.maxPreRollSamples = Math.round(this.sampleRate * 0.65);
+    this.sourceNode = ctx.createMediaStreamSource(stream);
+    this.processor = ctx.createScriptProcessor(2048, 1, 1);
 
-    this.sourceNode = this.audioCtx.createMediaStreamSource(stream);
-    // 2048 samples (~42ms at 48kHz) for responsive, low-CPU real-time VAD + pre-roll
-    this.processor = this.audioCtx.createScriptProcessor(2048, 1, 1);
-
-    // Connect through silent gain so ScriptProcessor runs in Chrome/Safari without playing mic feedback
-    const silentGain = this.audioCtx.createGain();
+    const silentGain = ctx.createGain();
     silentGain.gain.value = 0;
-
     this.sourceNode.connect(this.processor);
     this.processor.connect(silentGain);
-    silentGain.connect(this.audioCtx.destination);
+    silentGain.connect(ctx.destination);
 
     this.processor.onaudioprocess = (e) => {
       const input = e.inputBuffer.getChannelData(0);
       const copy = new Float32Array(input.length);
       copy.set(input);
 
-      // Compute RMS energy of this 42ms frame
       let sum = 0;
-      for (let i = 0; i < copy.length; i++) {
-        sum += copy[i] * copy[i];
-      }
+      for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i];
       const rms = Math.sqrt(sum / copy.length);
       const now = performance.now();
 
-      // Always keep rolling 0.65s pre-roll buffer updated when not recording
       if (!this.recording) {
         this.preRollChunks.push(copy);
         this.preRollSamples += copy.length;
@@ -202,70 +181,60 @@ export class VoiceEngine {
         }
       }
 
-      // Smooth room noise-floor calibration
-      if (!this.recording && !this.speaking && rms < 0.025) {
+      if (!this.recording && !this.speaking && rms < 0.03) {
         this.noiseFloor = this.noiseFloor * 0.95 + rms * 0.05;
       }
 
-      const startThreshold = Math.max(0.016, this.noiseFloor * 2.2);
-      const continueThreshold = Math.max(0.012, this.noiseFloor * 1.6);
-
-      // While thinking or speaking, do NOT auto-abort from tiny room noise!
-      // Only interrupt speaking if user deliberately speaks loudly over Main Brain for ~0.4s.
-      if (this.processing) {
-        if (this.onAudioLevel) this.onAudioLevel(0.25);
+      // Never auto-interrupt while thinking or speaking (prevents false aborts & slowdowns)
+      if (this.processing || this.speaking) {
+        if (this.onAudioLevel) this.onAudioLevel(this.speaking ? 0.45 : 0.2);
         return;
       }
 
-      if (this.speaking) {
-        const bargeThreshold = Math.max(0.085, this.noiseFloor * 5.0);
-        if (rms > bargeThreshold) {
-          this.bargeFrames++;
-          if (this.bargeFrames >= 10) {
-            this.bargeFrames = 0;
-            this.interruptAndListen();
-          }
-        } else {
-          this.bargeFrames = 0;
-        }
-        if (this.onAudioLevel) this.onAudioLevel(0.45);
-        return;
-      }
-
-      this.bargeFrames = 0;
+      // Higher threshold in standby so room noise never auto-triggers; sensitive when awake
+      const wakeThreshold = Math.max(0.036, this.noiseFloor * 3.2);
+      const awakeThreshold = Math.max(0.018, this.noiseFloor * 2.1);
+      const continueThreshold = Math.max(0.014, this.noiseFloor * 1.7);
 
       if (this.isAwakeWindow() || (this.recording && this.currentClipMode === 'awake')) {
-        if (this.onAudioLevel) this.onAudioLevel(Math.min(1, rms * 5.0));
+        if (this.onAudioLevel) this.onAudioLevel(Math.min(1, rms * 4.5));
       } else if (this.onAudioLevel) {
         this.onAudioLevel(0);
       }
 
-      // Auto-trigger recording as soon as speech starts (prepending the 0.65s pre-roll!)
-      if (!this.recording && rms > startThreshold) {
-        this.beginClip(this.isAwakeWindow() ? 'awake' : 'standby', true);
+      if (!this.recording) {
+        const thresh = this.isAwakeWindow() ? awakeThreshold : wakeThreshold;
+        const neededFrames = this.isAwakeWindow() ? 2 : 4; // ~170ms sustained voice for standby wake
+        if (rms > thresh) {
+          this.speechFrames++;
+          if (this.speechFrames >= neededFrames) {
+            this.speechFrames = 0;
+            this.beginClip(this.isAwakeWindow() ? 'awake' : 'standby', true);
+          }
+        } else {
+          this.speechFrames = 0;
+        }
         return;
       }
 
-      if (this.recording) {
-        this.activeChunks.push(copy);
-        this.activeSamples += copy.length;
+      // Currently recording
+      this.activeChunks.push(copy);
+      this.activeSamples += copy.length;
 
-        // Max clip length cap (6s standby / 13s awake)
-        const maxSec = this.currentClipMode === 'standby' ? 6 : 13;
-        if (this.activeSamples >= this.sampleRate * maxSec) {
+      const maxSec = this.currentClipMode === 'standby' ? 4.5 : 11;
+      if (this.activeSamples >= this.sampleRate * maxSec) {
+        this.finishClip();
+        return;
+      }
+
+      if (rms > continueThreshold) {
+        this.heardSpeechInClip = true;
+        this.silenceStart = 0;
+      } else if (this.heardSpeechInClip) {
+        if (!this.silenceStart) this.silenceStart = now;
+        // Snappy 0.55s stop detection after you finish speaking!
+        if (now - this.silenceStart > 550) {
           this.finishClip();
-          return;
-        }
-
-        if (rms > continueThreshold) {
-          this.heardSpeechInClip = true;
-          this.silenceStart = 0;
-        } else if (this.heardSpeechInClip) {
-          if (!this.silenceStart) this.silenceStart = now;
-          // Finish 0.7s after user pauses speaking
-          if (now - this.silenceStart > 700) {
-            this.finishClip();
-          }
         }
       }
     };
@@ -294,10 +263,6 @@ export class VoiceEngine {
     }
   }
 
-  /**
-   * Best-effort silent live preview into the text input while talking.
-   * Never shows errors if the browser's Web Speech service is offline — WAV + Gemini always handles final transcription.
-   */
   startLivePreview() {
     this.stopLivePreview();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -309,14 +274,10 @@ export class VoiceEngine {
       rec.continuous = true;
       rec.onresult = (ev) => {
         let txt = '';
-        for (let i = 0; i < ev.results.length; i++) {
-          txt += ev.results[i][0].transcript;
-        }
-        if (txt.trim() && this.onLiveTranscript) {
-          this.onLiveTranscript(txt.trim());
-        }
+        for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+        if (txt.trim() && this.onLiveTranscript) this.onLiveTranscript(txt.trim());
       };
-      rec.onerror = () => {}; // Silently ignore network/service errors
+      rec.onerror = () => {};
       rec.start();
       this.liveRec = rec;
     } catch {
@@ -351,16 +312,15 @@ export class VoiceEngine {
     this.activeChunks = [];
     this.activeSamples = 0;
 
-    // Ignore ultra-tiny clicks (< 0.25s)
     if (totalSamples < this.sampleRate * 0.25) {
       this.emitState();
       return;
     }
 
-    const wavBase64 = this.encodeDownsampledWavBase64(chunks, totalSamples, this.sampleRate, 16000);
+    // Compact 8kHz mono WAV = 2x smaller & 2x faster upload/transcription!
+    const wavBase64 = this.encodeDownsampledWavBase64(chunks, totalSamples, this.sampleRate, 8000);
 
     this.processing = true;
-    if (this.abortController) this.abortController.abort();
     this.abortController = new AbortController();
     const myController = this.abortController;
     if (clipMode === 'awake') this.emitState();
@@ -382,10 +342,7 @@ export class VoiceEngine {
     }
   }
 
-  /**
-   * Downsamples Float32 PCM chunks to compact 16kHz 16-bit mono WAV and returns Base64
-   */
-  encodeDownsampledWavBase64(chunks, totalSamples, srcRate, dstRate = 16000) {
+  encodeDownsampledWavBase64(chunks, totalSamples, srcRate, dstRate = 8000) {
     const merged = new Float32Array(totalSamples);
     let offset = 0;
     for (const c of chunks) {
@@ -407,8 +364,8 @@ export class VoiceEngine {
     writeStr(8, 'WAVE');
     writeStr(12, 'fmt ');
     view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true); // PCM
-    view.setUint16(22, 1, true); // Mono
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
     view.setUint32(24, dstRate, true);
     view.setUint32(28, dstRate * 2, true);
     view.setUint16(32, 2, true);
@@ -432,22 +389,6 @@ export class VoiceEngine {
     return btoa(binary);
   }
 
-  interruptAndListen() {
-    this.stopSpeaking();
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
-    this.processing = false;
-    this.keepAwake(25000);
-    if (!this.recording) {
-      this.beginClip('awake', true);
-    } else {
-      this.currentClipMode = 'awake';
-      this.emitState();
-    }
-  }
-
   async toggleListening() {
     this.unlockAudio();
     if (this.recording && this.currentClipMode === 'awake') {
@@ -461,15 +402,19 @@ export class VoiceEngine {
     if (!ok) return;
 
     this.manualListening = true;
-    this.keepAwake(22000);
+    this.keepAwake(18000);
     if (this.recording) {
       this.currentClipMode = 'awake';
       this.emitState();
+      this.startLivePreview();
     } else {
       this.beginClip('awake', false);
     }
   }
 
+  /**
+   * Plays ElevenLabs MP3 directly via unlocked Web AudioContext (zero autoplay blocks, zero CSP issues!).
+   */
   async speak(text) {
     if (!this.voiceEnabled || !text) return;
     this.stopSpeaking();
@@ -482,33 +427,32 @@ export class VoiceEngine {
           body: JSON.stringify({ text })
         });
         if (res.ok) {
-          const blob = await res.blob();
-          if (this.currentAudioUrl) URL.revokeObjectURL(this.currentAudioUrl);
-          this.currentAudioUrl = URL.createObjectURL(blob);
+          const arrayBuf = await res.arrayBuffer();
+          const ctx = this.ensureAudioCtx();
+          if (ctx.state === 'suspended') await ctx.resume();
+          const audioBuffer = await ctx.decodeAudioData(arrayBuf.slice(0));
 
-          const audio = this.audioEl;
-          audio.volume = 1;
-          audio.src = this.currentAudioUrl;
+          const src = ctx.createBufferSource();
+          src.buffer = audioBuffer;
+          src.connect(ctx.destination);
+          this.activeSource = src;
 
-          audio.onplay = () => {
-            this.speaking = true;
-            this.emitState();
-          };
-          audio.onended = () => {
-            this.speaking = false;
-            this.emitState();
-          };
-          audio.onerror = () => {
-            this.speaking = false;
-            this.emitState();
-            this.speakBrowserFallback(text);
+          this.speaking = true;
+          this.emitState();
+
+          src.onended = () => {
+            if (this.activeSource === src) {
+              this.activeSource = null;
+              this.speaking = false;
+              this.emitState();
+            }
           };
 
-          await audio.play();
+          src.start(0);
           return;
         }
       } catch {
-        // Fallback to local OS voice if ElevenLabs or autoplay fails
+        // Fallback to local OS voice
       }
     }
 
@@ -562,11 +506,14 @@ export class VoiceEngine {
 
   stopSpeaking() {
     clearTimeout(this.speakTimer);
-    try {
-      this.audioEl.pause();
-      this.audioEl.currentTime = 0;
-    } catch {
-      // Ignore
+    if (this.activeSource) {
+      try {
+        this.activeSource.onended = null;
+        this.activeSource.stop();
+      } catch {
+        // Ignore
+      }
+      this.activeSource = null;
     }
     if (this.ttsSupported && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
       window.speechSynthesis.cancel();

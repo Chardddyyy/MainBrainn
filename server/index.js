@@ -47,7 +47,7 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'"
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'"
 };
 
 // Simple in-memory rate limiter for paid AI/TTS endpoints (max 40 req / min)
@@ -166,7 +166,7 @@ const server = http.createServer(async (req, res) => {
     if (
       method === 'POST' &&
       (pathname === '/api/tts' || pathname === '/api/voice' || pathname === '/api/command') &&
-      isRateLimited(req.socket.remoteAddress || 'local', pathname, 40)
+      isRateLimited(req.socket.remoteAddress || 'local', pathname, 120)
     ) {
       return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' });
     }
