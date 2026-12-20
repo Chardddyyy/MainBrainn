@@ -1,9 +1,9 @@
 /**
- * Always-On Hands-Free Wake-Word + Universal Voice Engine
- * - Uses native MediaRecorder + Web Audio Voice Activity Detection (zero Chrome Web Speech "network" errors!)
- * - Quietly listens in the background on load (when mic is allowed) for "Hey", "Hey MainBrain", "MainBrain", or "Brain"
- * - Automatically wakes up, answers your question out loud, and stays awake for follow-ups for 20s
- * - Also supports direct click-to-talk on the orb or Speak button (or M key)
+ * Pre-Roll Ring-Buffer Always-On Voice Engine (16kHz Mono WAV -> Gemini Audio)
+ * - Keeps a continuous 0.6s audio pre-roll buffer in memory so short wake words like "Hey" or "Brain" are NEVER cut off
+ * - Automatically resumes AudioContext on any click/tap (fixes Chrome suspended-AudioContext silence bug)
+ * - Works on Desktop Chrome, Safari, Brave, Arc, Firefox, Android & iOS (standard WAV, zero MediaRecorder codec issues)
+ * - Supports live barge-in while thinking/speaking + ElevenLabs/local OS voice replies
  */
 export class VoiceEngine {
   constructor({ onAudioRecorded, onStateChange, onAudioLevel, onError }) {
@@ -14,7 +14,7 @@ export class VoiceEngine {
 
     this.ttsSupported = 'speechSynthesis' in window;
     this.alwaysOnArmed = false;
-    this.awakeUntil = 0; // timestamp until which any speech is treated as awake follow-up
+    this.awakeUntil = 0;
     this.manualListening = false;
     this.recording = false;
     this.processing = false;
@@ -25,19 +25,28 @@ export class VoiceEngine {
 
     this.stream = null;
     this.audioCtx = null;
-    this.analyser = null;
-    this.vadRaf = null;
-    this.recorder = null;
-    this.chunks = [];
-    this.currentClipMode = 'standby';
-    this.maxDurationTimer = null;
+    this.processor = null;
+    this.sourceNode = null;
+    this.sampleRate = 48000;
 
+    // 0.6s rolling pre-roll ring buffer (holds recent Float32 chunks so "Hey" is never clipped!)
+    this.preRollChunks = [];
+    this.preRollSamples = 0;
+    this.maxPreRollSamples = 28800; // updated to 0.6 * sampleRate once AudioContext opens
+
+    this.activeChunks = [];
+    this.activeSamples = 0;
+    this.currentClipMode = 'standby';
+    this.silenceStart = 0;
+    this.heardSpeechInClip = false;
+    this.bargeFrames = 0;
+    this.noiseFloor = 0.008;
+
+    this.abortController = null;
     this.currentAudio = null;
     this.currentUtter = null;
     this.speakTimer = null;
     this.preferredVoice = null;
-    this.abortController = null;
-    this.noiseFloor = 0.01;
 
     if (this.ttsSupported) {
       this.pickBrowserVoice();
@@ -46,6 +55,10 @@ export class VoiceEngine {
   }
 
   unlockAudio() {
+    // Always resume AudioContext if Chrome started it suspended!
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
+    }
     if (this.audioUnlocked || !this.ttsSupported) return;
     this.audioUnlocked = true;
     try {
@@ -83,7 +96,7 @@ export class VoiceEngine {
     this.elevenLabsReady = Boolean(ready);
   }
 
-  keepAwake(ms = 20000) {
+  keepAwake(ms = 22000) {
     this.awakeUntil = Date.now() + ms;
   }
 
@@ -91,22 +104,16 @@ export class VoiceEngine {
     return this.manualListening || Date.now() < this.awakeUntil;
   }
 
-  pickMimeType() {
-    if (typeof MediaRecorder === 'undefined') return '';
-    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
-    for (const m of candidates) {
-      if (MediaRecorder.isTypeSupported(m)) return m;
-    }
-    return '';
-  }
-
-  /**
-   * Arms background hands-free listening for "Hey", "MainBrain", or "Brain".
-   * Automatically starts on load if mic permission is already granted!
-   */
   async armAlwaysOn(silentIfBlocked = true) {
-    if (this.alwaysOnArmed) return true;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    // If already armed, make sure AudioContext is resumed!
+    if (this.alwaysOnArmed) {
+      if (this.audioCtx && this.audioCtx.state === 'suspended') {
+        await this.audioCtx.resume().catch(() => {});
+      }
+      return true;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       return false;
     }
 
@@ -120,8 +127,8 @@ export class VoiceEngine {
           }
         });
       }
+      this.setupAudioCapture(this.stream);
       this.alwaysOnArmed = true;
-      this.startVadLoop();
       return true;
     } catch (err) {
       if (!silentIfBlocked && this.onError) {
@@ -135,170 +142,226 @@ export class VoiceEngine {
     }
   }
 
-  /**
-   * Continuous ultra-lightweight Voice Activity Detection loop.
-   * When you speak, automatically records your phrase and sends it to Gemini.
-   */
-  startVadLoop() {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!this.audioCtx) this.audioCtx = new AC();
-      if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
-
-      const src = this.audioCtx.createMediaStreamSource(this.stream);
-      this.analyser = this.audioCtx.createAnalyser();
-      this.analyser.fftSize = 512;
-      src.connect(this.analyser);
-
-      const data = new Uint8Array(this.analyser.frequencyBinCount);
-      let silenceStart = 0;
-      let heardSpeechInClip = false;
-      let bargeFrames = 0;
-
-      cancelAnimationFrame(this.vadRaf);
-      const tick = () => {
-        this.vadRaf = requestAnimationFrame(tick);
-
-        if (!this.stream || !this.stream.active) return;
-
-        this.analyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) {
-          const v = (data[i] - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / data.length);
-        const now = performance.now();
-
-        // Adapt smoothly to room ambient noise when quiet
-        if (!this.recording && !this.speaking && rms < 0.03) {
-          this.noiseFloor = this.noiseFloor * 0.96 + rms * 0.04;
-        }
-
-        const startThreshold = Math.max(0.022, this.noiseFloor * 2.5);
-        const continueThreshold = Math.max(0.015, this.noiseFloor * 1.8);
-        // Slightly higher threshold while speaking/thinking to avoid self-echo yet allow instant user barge-in!
-        const bargeThreshold = this.speaking ? Math.max(0.065, this.noiseFloor * 4.2) : Math.max(0.032, this.noiseFloor * 2.8);
-
-        // TRUE BARGE-IN: User can talk even while Main Brain is thinking OR speaking!
-        if (this.speaking || this.processing) {
-          if (rms > bargeThreshold) {
-            bargeFrames++;
-            if (bargeFrames >= 3) {
-              bargeFrames = 0;
-              this.interruptAndListen();
-            }
-          } else {
-            bargeFrames = 0;
-          }
-          if (this.onAudioLevel) this.onAudioLevel(this.speaking ? 0.65 : 0.35);
-          return;
-        }
-
-        bargeFrames = 0;
-
-        if (this.isAwakeWindow() || this.recording) {
-          const level = Math.min(1, rms * 6.0);
-          if (this.onAudioLevel) this.onAudioLevel(this.isAwakeWindow() ? level : 0);
-        } else if (this.onAudioLevel) {
-          this.onAudioLevel(0);
-        }
-
-        // Start recording automatically when voice is detected
-        if (!this.recording && rms > startThreshold) {
-          heardSpeechInClip = true;
-          silenceStart = 0;
-          this.beginClip(this.isAwakeWindow() ? 'awake' : 'standby');
-          return;
-        }
-
-        if (this.recording) {
-          if (rms > continueThreshold) {
-            // User is STILL talking — reset silence timer immediately!
-            heardSpeechInClip = true;
-            silenceStart = 0;
-          } else if (heardSpeechInClip) {
-            if (!silenceStart) silenceStart = now;
-            // Snappy 0.75s stop detection after user finishes speaking
-            if (now - silenceStart > 750) {
-              heardSpeechInClip = false;
-              silenceStart = 0;
-              this.finishClip();
-            }
-          }
-        }
-      };
-
-      this.vadRaf = requestAnimationFrame(tick);
-    } catch {
-      // Fallback handled by manual toggle
-    }
-  }
-
-  beginClip(mode) {
-    if (this.recording || !this.stream || !this.stream.active) return;
-    this.currentClipMode = mode;
-    const mimeType = this.pickMimeType();
-    this.chunks = [];
-
-    try {
-      this.recorder = mimeType ? new MediaRecorder(this.stream, { mimeType }) : new MediaRecorder(this.stream);
-    } catch {
-      this.recorder = new MediaRecorder(this.stream);
+  setupAudioCapture(stream) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!this.audioCtx) this.audioCtx = new AC();
+    if (this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
     }
 
-    this.recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) this.chunks.push(e.data);
-    };
+    this.sampleRate = this.audioCtx.sampleRate || 48000;
+    this.maxPreRollSamples = Math.round(this.sampleRate * 0.65);
 
-    this.recorder.onstop = async () => {
-      clearTimeout(this.maxDurationTimer);
-      this.recording = false;
-      this.manualListening = false;
+    this.sourceNode = this.audioCtx.createMediaStreamSource(stream);
+    // 2048 samples (~42ms at 48kHz) for responsive, low-CPU real-time VAD + pre-roll
+    this.processor = this.audioCtx.createScriptProcessor(2048, 1, 1);
 
-      const finalMime = this.recorder?.mimeType || mimeType || 'audio/webm';
-      const clipMode = this.currentClipMode;
-      const blob = new Blob(this.chunks, { type: finalMime });
-      this.chunks = [];
+    // Connect through silent gain so ScriptProcessor runs in Chrome/Safari without playing mic feedback
+    const silentGain = this.audioCtx.createGain();
+    silentGain.gain.value = 0;
 
-      if (blob.size < 900) {
-        this.emitState();
+    this.sourceNode.connect(this.processor);
+    this.processor.connect(silentGain);
+    silentGain.connect(this.audioCtx.destination);
+
+    this.processor.onaudioprocess = (e) => {
+      const input = e.inputBuffer.getChannelData(0);
+      const copy = new Float32Array(input.length);
+      copy.set(input);
+
+      // Compute RMS energy of this 42ms frame
+      let sum = 0;
+      for (let i = 0; i < copy.length; i++) {
+        sum += copy[i] * copy[i];
+      }
+      const rms = Math.sqrt(sum / copy.length);
+      const now = performance.now();
+
+      // Always keep rolling 0.65s pre-roll buffer updated when not recording
+      if (!this.recording) {
+        this.preRollChunks.push(copy);
+        this.preRollSamples += copy.length;
+        while (this.preRollSamples > this.maxPreRollSamples && this.preRollChunks.length > 1) {
+          const removed = this.preRollChunks.shift();
+          this.preRollSamples -= removed.length;
+        }
+      }
+
+      // Smooth room noise-floor calibration
+      if (!this.recording && !this.speaking && rms < 0.025) {
+        this.noiseFloor = this.noiseFloor * 0.95 + rms * 0.05;
+      }
+
+      const startThreshold = Math.max(0.016, this.noiseFloor * 2.2);
+      const continueThreshold = Math.max(0.012, this.noiseFloor * 1.6);
+      const bargeThreshold = this.speaking ? Math.max(0.06, this.noiseFloor * 4.0) : Math.max(0.028, this.noiseFloor * 2.6);
+
+      // Live barge-in while thinking or speaking
+      if (this.speaking || this.processing) {
+        if (rms > bargeThreshold) {
+          this.bargeFrames++;
+          if (this.bargeFrames >= 3) {
+            this.bargeFrames = 0;
+            this.interruptAndListen();
+          }
+        } else {
+          this.bargeFrames = 0;
+        }
+        if (this.onAudioLevel) this.onAudioLevel(this.speaking ? 0.5 : 0.25);
         return;
       }
 
-      this.processing = true;
-      if (this.abortController) this.abortController.abort();
-      this.abortController = new AbortController();
-      const myController = this.abortController;
-      if (clipMode === 'awake') this.emitState();
+      this.bargeFrames = 0;
 
-      try {
-        const base64 = await this.blobToBase64(blob);
-        if (myController.signal.aborted) return;
-        if (this.onAudioRecorded) {
-          await this.onAudioRecorded(base64, finalMime, clipMode, myController.signal);
+      if (this.isAwakeWindow() || (this.recording && this.currentClipMode === 'awake')) {
+        if (this.onAudioLevel) this.onAudioLevel(Math.min(1, rms * 5.0));
+      } else if (this.onAudioLevel) {
+        this.onAudioLevel(0);
+      }
+
+      // Auto-trigger recording as soon as speech starts (prepending the 0.65s pre-roll!)
+      if (!this.recording && rms > startThreshold) {
+        this.beginClip(this.isAwakeWindow() ? 'awake' : 'standby', true);
+        return;
+      }
+
+      if (this.recording) {
+        this.activeChunks.push(copy);
+        this.activeSamples += copy.length;
+
+        // Max clip length cap (6s standby / 13s awake)
+        const maxSec = this.currentClipMode === 'standby' ? 6 : 13;
+        if (this.activeSamples >= this.sampleRate * maxSec) {
+          this.finishClip();
+          return;
         }
-      } catch (err) {
-        if (err?.name === 'AbortError' || myController.signal.aborted) return;
-        if (clipMode === 'awake' && this.onError) {
-          this.onError(err.message || 'Voice processing failed.');
-        }
-      } finally {
-        if (this.abortController === myController) {
-          this.processing = false;
-          this.emitState();
+
+        if (rms > continueThreshold) {
+          this.heardSpeechInClip = true;
+          this.silenceStart = 0;
+        } else if (this.heardSpeechInClip) {
+          if (!this.silenceStart) this.silenceStart = now;
+          // Finish 0.7s after user pauses speaking
+          if (now - this.silenceStart > 700) {
+            this.finishClip();
+          }
         }
       }
     };
+  }
 
+  beginClip(mode, includePreRoll = true) {
+    if (this.recording) return;
+    this.currentClipMode = mode;
     this.recording = true;
-    if (mode === 'awake') this.emitState();
-    this.recorder.start(250);
+    this.heardSpeechInClip = includePreRoll;
+    this.silenceStart = 0;
 
-    clearTimeout(this.maxDurationTimer);
-    this.maxDurationTimer = setTimeout(() => {
-      if (this.recording) this.finishClip();
-    }, mode === 'standby' ? 7000 : 14000);
+    if (includePreRoll && this.preRollChunks.length) {
+      this.activeChunks = [...this.preRollChunks];
+      this.activeSamples = this.preRollSamples;
+    } else {
+      this.activeChunks = [];
+      this.activeSamples = 0;
+    }
+    this.preRollChunks = [];
+    this.preRollSamples = 0;
+
+    if (mode === 'awake') this.emitState();
+  }
+
+  async finishClip() {
+    if (!this.recording) return;
+    this.recording = false;
+    this.manualListening = false;
+    this.heardSpeechInClip = false;
+    this.silenceStart = 0;
+
+    const chunks = this.activeChunks;
+    const totalSamples = this.activeSamples;
+    const clipMode = this.currentClipMode;
+    this.activeChunks = [];
+    this.activeSamples = 0;
+
+    // Ignore ultra-tiny clicks (< 0.25s)
+    if (totalSamples < this.sampleRate * 0.25) {
+      this.emitState();
+      return;
+    }
+
+    const wavBase64 = this.encodeDownsampledWavBase64(chunks, totalSamples, this.sampleRate, 16000);
+
+    this.processing = true;
+    if (this.abortController) this.abortController.abort();
+    this.abortController = new AbortController();
+    const myController = this.abortController;
+    if (clipMode === 'awake') this.emitState();
+
+    try {
+      if (this.onAudioRecorded) {
+        await this.onAudioRecorded(wavBase64, 'audio/wav', clipMode, myController.signal);
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError' || myController.signal.aborted) return;
+      if (clipMode === 'awake' && this.onError) {
+        this.onError(err.message || 'Voice processing failed.');
+      }
+    } finally {
+      if (this.abortController === myController) {
+        this.processing = false;
+        this.emitState();
+      }
+    }
+  }
+
+  /**
+   * Downsamples Float32 PCM chunks to compact 16kHz 16-bit mono WAV and returns Base64
+   */
+  encodeDownsampledWavBase64(chunks, totalSamples, srcRate, dstRate = 16000) {
+    const merged = new Float32Array(totalSamples);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.length;
+    }
+
+    const ratio = srcRate / dstRate;
+    const outLen = Math.max(1, Math.floor(totalSamples / ratio));
+    const buffer = new ArrayBuffer(44 + outLen * 2);
+    const view = new DataView(buffer);
+
+    const writeStr = (pos, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + outLen * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // Mono
+    view.setUint32(24, dstRate, true);
+    view.setUint32(28, dstRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, outLen * 2, true);
+
+    let bytePos = 44;
+    for (let i = 0; i < outLen; i++) {
+      const s = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+      view.setInt16(bytePos, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      bytePos += 2;
+    }
+
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    }
+    return btoa(binary);
   }
 
   interruptAndListen() {
@@ -310,22 +373,10 @@ export class VoiceEngine {
     this.processing = false;
     this.keepAwake(25000);
     if (!this.recording) {
-      this.beginClip('awake');
+      this.beginClip('awake', true);
     } else {
       this.currentClipMode = 'awake';
       this.emitState();
-    }
-  }
-
-  finishClip() {
-    clearTimeout(this.maxDurationTimer);
-    if (this.recorder && this.recorder.state !== 'inactive') {
-      try {
-        this.recorder.stop();
-      } catch {
-        this.recording = false;
-        this.emitState();
-      }
     }
   }
 
@@ -342,27 +393,13 @@ export class VoiceEngine {
     if (!ok) return;
 
     this.manualListening = true;
-    this.keepAwake(20000);
+    this.keepAwake(22000);
     if (this.recording) {
-      // Promote an in-progress standby clip to awake immediately
       this.currentClipMode = 'awake';
       this.emitState();
     } else {
-      this.beginClip('awake');
+      this.beginClip('awake', false);
     }
-  }
-
-  blobToBase64(blob) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const res = String(reader.result || '');
-        const idx = res.indexOf(',');
-        resolve(idx >= 0 ? res.slice(idx + 1) : res);
-      };
-      reader.onerror = () => reject(new Error('Failed to encode audio'));
-      reader.readAsDataURL(blob);
-    });
   }
 
   async speak(text) {
