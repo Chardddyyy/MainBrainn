@@ -3,11 +3,17 @@ import { VoiceOrb3D } from './orb3d.js';
 import { VisualOffice } from './office.js';
 import { VoiceEngine } from './voice.js';
 
-const PLATFORMS = ['TikTok', 'Facebook Reels', 'Discord', 'Facebook Page', 'IT & Business Pages'];
-
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const SUMMARY_COLORS = {
+  gmail: '#38e8ff',
+  gcalendar: '#60a5fa',
+  messenger: '#c084fc',
+  fb_notifications: '#f472b6',
+  fb_page: '#fbbf24'
+};
 
 let appState = null;
 const runningAgents = new Set();
@@ -17,12 +23,12 @@ let popupHideTimer = null;
 // Initialize Global 3D Pink Particle Background + Compact Home Voice Orb
 const orb = new VoiceOrb3D($('orb3dContainer'));
 
-// Initialize Visual AI Office on Team Page
+// Initialize Realistic Visual AI Office on Office Page
 const office = new VisualOffice($('officeCanvas'), {
   onSelectAgent: (agentId) => handleRunAgent(agentId)
 });
 
-// Initialize Always-On Wake-Word + Universal Voice Engine ("Hey", "Hey MainBrain", "MainBrain", "Brain")
+// Initialize Always-On Wake-Word + Universal Voice Engine ("MainBrain", "Hey Brain", "Hi Brain")
 const voice = new VoiceEngine({
   onLiveTranscript: (text) => {
     $('cmdInput').value = text;
@@ -41,7 +47,7 @@ const voice = new VoiceEngine({
         office.callTeamMeeting(res.transcript);
       }
 
-      voice.keepAwake(22000);
+      voice.keepAwake(10000);
       orb.pulseBurst();
 
       if (res.triggeredAgents?.length) {
@@ -50,9 +56,7 @@ const voice = new VoiceEngine({
           office.setAgentBubble(id, 'Working...', 99999);
         });
         const names = res.triggeredAgents.map((id) => getAgent(id)?.short_name || id);
-        office.setBossBubble(`Dispatched ${names.length} bot${names.length === 1 ? '' : 's'}`);
         showPopupCircle('Working', names, res.reply);
-        renderAgents();
         office.render(appState?.agents || [], runningAgents);
 
         setTimeout(() => {
@@ -61,7 +65,6 @@ const voice = new VoiceEngine({
             const a = getAgent(id);
             office.setAgentBubble(id, a ? a.sample_result.split('.')[0] : 'Done!', 6500);
           });
-          renderAgents();
           office.render(appState?.agents || [], runningAgents);
           schedulePopupHide(2600);
         }, 1600);
@@ -105,14 +108,14 @@ const voice = new VoiceEngine({
       micBtn.classList.remove('listening');
       micBtn.setAttribute('aria-pressed', 'false');
       micLabel.textContent = 'Speak';
-      $('cmdInput').placeholder = 'Ask anything — or say Hey MainBrain...';
+      $('cmdInput').placeholder = 'Ask anything — or say Hey Brain...';
       const activeNames = [...runningAgents].map((id) => getAgent(id)?.short_name || id);
       showPopupCircle('Speaking', activeNames);
     } else {
       micBtn.classList.remove('listening');
       micBtn.setAttribute('aria-pressed', 'false');
       micLabel.textContent = 'Speak';
-      $('cmdInput').placeholder = 'Ask anything — or say Hey MainBrain...';
+      $('cmdInput').placeholder = 'Ask anything — or say Hey Brain...';
       if (runningAgents.size === 0) {
         schedulePopupHide();
       }
@@ -151,149 +154,40 @@ function getAgent(id) {
   return appState?.agents?.find((a) => a.id === id) || null;
 }
 
-function getAgentName(id) {
-  return getAgent(id)?.name || 'Main Brain';
-}
-
 function renderSummaries() {
-  if (!appState) return;
-  const activeStr = `${appState.stats.activeAgents} of ${appState.stats.totalAgents} active`;
-  if ($('teamSummary')) $('teamSummary').textContent = `${activeStr} · Click any specialist to dispatch`;
-  if ($('agentsSummary')) $('agentsSummary').textContent = activeStr;
-  if ($('progressSummary')) $('progressSummary').textContent = `${appState.stats.activeProjects ?? 0} in progress`;
-  if ($('queueSummary')) $('queueSummary').textContent = `${appState.stats.waitingQueue} waiting`;
-}
-
-function renderAgents() {
-  if (!appState) return;
-  const groups = new Map();
-  for (const agent of appState.agents) {
-    if (!groups.has(agent.group_name)) groups.set(agent.group_name, []);
-    groups.get(agent.group_name).push(agent);
-  }
-
-  let html = '';
-  for (const [groupName, list] of groups.entries()) {
-    html += `<div class="group-label">${esc(groupName)}</div>`;
-    for (const a of list) {
-      const isOff = !a.is_enabled;
-      const isRun = runningAgents.has(a.id);
-      const waitingDep = Boolean(a.waiting_for_creators);
-      const depNames = (a.depends_on || []).map((d) => getAgent(d)?.short_name || d).join(' or ');
-
-      html += `
-        <div class="row-item${isOff ? ' off' : ''}${isRun ? ' running' : ''}">
-          <span class="row-dot" style="--c:${esc(a.color)}"></span>
-          <div class="row-main">
-            <div class="row-title">${esc(a.name)}</div>
-            <div class="row-sub">${esc(a.job)}</div>
-            ${
-              waitingDep
-                ? `<div class="row-note">Waits for ${esc(depNames)} to finish first</div>`
-                : a.last_run_at
-                  ? `<div class="row-note">Last run ${esc(a.last_run_at)}</div>`
-                  : ''
-            }
-          </div>
-          <div class="row-actions">
-            <button class="text-btn accent" type="button" data-run="${esc(a.id)}" ${isOff || isRun ? 'disabled' : ''}>
-              ${isRun ? 'Working...' : 'Run'}
-            </button>
-            <button
-              class="switch"
-              type="button"
-              role="switch"
-              aria-checked="${!isOff}"
-              aria-label="Toggle ${esc(a.name)}"
-              data-toggle="${esc(a.id)}"
-            ></button>
-          </div>
-        </div>`;
-    }
-  }
-
-  $('agentGroups').innerHTML = html;
-}
-
-function renderProjects() {
-  if (!appState) return;
-  const list = appState.projects || [];
+  if (!appState || !$('summaryList')) return;
+  const list = appState.summaries || [];
   if (!list.length) {
-    $('projectList').innerHTML = '<p class="empty-note">No active projects yet.</p>';
+    $('summaryList').innerHTML = '<p class="empty-note">No summaries yet.</p>';
     return;
   }
 
-  $('projectList').innerHTML = list
-    .map((p) => {
-      const done = p.stage === 'completed';
-      const names = (p.assigned_agents || []).map((id) => getAgent(id)?.short_name || id).join(', ');
-      return `
-        <div class="proj-row">
-          <div class="proj-head">
-            <div class="row-title">${esc(p.title)}</div>
-            <span class="proj-pct">${Number(p.progress) || 0}%</span>
-          </div>
-          <div class="proj-track"><div class="proj-fill" style="width:${Number(p.progress) || 0}%"></div></div>
-          <div class="row-sub">${esc(p.current_update)}</div>
-          <div class="proj-foot">
-            <span class="row-note">${esc(names)}</span>
-            <div class="row-actions">
-              ${
-                done
-                  ? `<button type="button" class="text-btn danger" data-proj-delete="${p.id}">Remove</button>`
-                  : `<button type="button" class="text-btn accent" data-proj-work="${p.id}">Advance</button>
-                     <button type="button" class="text-btn" data-proj-complete="${p.id}">Complete</button>
-                     <button type="button" class="text-btn danger" data-proj-delete="${p.id}">Remove</button>`
-              }
-            </div>
-          </div>
-        </div>`;
-    })
-    .join('');
-}
+  $('summaryList').innerHTML = list
+    .map((item) => {
+      const connected = item.status === 'connected';
+      const color = SUMMARY_COLORS[item.id] || '#a78bfa';
+      const bullets = (item.details || []).map((line) => `<li>${esc(line)}</li>`).join('');
+      const isFb = item.id.startsWith('fb_') || item.id === 'messenger';
 
-function renderQueue() {
-  if (!appState) return;
-  const items = appState.queue || [];
-  if (!items.length) {
-    $('queueList').innerHTML = '<p class="empty-note">Nothing waiting in the queue.</p>';
-    return;
-  }
-
-  $('queueList').innerHTML = items
-    .map((q) => {
-      const posted = q.status === 'posted';
       return `
-        <div class="row-item">
-          <div class="row-main">
-            <div class="row-title">${esc(q.title)}</div>
-            <div class="row-note">${esc(getAgentName(q.created_by))}${posted ? ` · Posted to ${esc(q.platforms.join(', '))}` : ''}</div>
-            ${
-              posted
-                ? ''
-                : `<div class="queue-platforms">
-                     ${PLATFORMS.map(
-                       (p) => `
-                         <label>
-                           <input type="checkbox" data-platform-id="${q.id}" value="${esc(p)}" ${q.platforms.includes(p) ? 'checked' : ''}>
-                           ${esc(p)}
-                         </label>`
-                     ).join('')}
-                   </div>`
-            }
+        <article class="summary-row">
+          <div class="summary-head">
+            <span class="summary-platform">
+              <span class="row-dot" style="--c:${color}"></span>
+              ${esc(item.platform)}
+            </span>
+            <span class="summary-status${connected ? ' connected' : ''}">
+              ${connected ? 'Connected' : 'Needs authorization'}
+            </span>
           </div>
-          <div class="row-actions">
-            ${
-              posted
-                ? `<button type="button" class="text-btn danger" data-delete="${q.id}">Remove</button>`
-                : q.status === 'draft'
-                  ? `<button type="button" class="text-btn accent" data-approve="${q.id}">Approve</button>
-                     <button type="button" class="text-btn danger" data-delete="${q.id}">Delete</button>`
-                  : `<button type="button" class="text-btn accent" data-post="${q.id}">Post</button>
-                     <button type="button" class="text-btn danger" data-delete="${q.id}">Delete</button>`
-            }
-          </div>
-        </div>`;
+          <p class="summary-headline">${esc(item.headline)}</p>
+          ${bullets ? `<ul class="summary-items">${bullets}</ul>` : ''}
+          ${
+            !connected && isFb
+              ? `<a class="summary-auth-link" href="https://mcp.zapier.com/" target="_blank" rel="noopener noreferrer">Authorize Facebook in Zapier</a>`
+              : ''
+          }
+        </article>`;
     })
     .join('');
 }
@@ -301,9 +195,6 @@ function renderQueue() {
 function applyState(state) {
   appState = state;
   renderSummaries();
-  renderAgents();
-  renderProjects();
-  renderQueue();
   office.render(state.agents, runningAgents);
 
   voice.setVoiceEnabled(state.settings.voice_enabled);
@@ -325,9 +216,7 @@ async function handleCommand(text) {
         office.setAgentBubble(id, 'Working...', 99999);
       });
       const names = res.triggeredAgents.map((id) => getAgent(id)?.short_name || id);
-      office.setBossBubble(`Running ${names.length} bot${names.length === 1 ? '' : 's'}`);
       showPopupCircle('Working', names, res.reply);
-      renderAgents();
       office.render(appState?.agents || [], runningAgents);
 
       setTimeout(() => {
@@ -336,7 +225,6 @@ async function handleCommand(text) {
           const a = getAgent(id);
           office.setAgentBubble(id, a ? a.sample_result.split('.')[0] : 'Done!', 6500);
         });
-        renderAgents();
         office.render(appState?.agents || [], runningAgents);
         schedulePopupHide(2600);
       }, 1600);
@@ -357,9 +245,8 @@ async function handleRunAgent(agentId) {
   if (runningAgents.has(agentId)) return;
   const agent = getAgent(agentId);
   if (agent && !agent.is_enabled) {
-    const msg = `${agent.name} is switched off.`;
     office.setBossBubble(`${agent.short_name} is off`);
-    voice.speak(msg);
+    voice.speak(`${agent.name} is switched off.`);
     return;
   }
 
@@ -367,8 +254,6 @@ async function handleRunAgent(agentId) {
   orb.pulseBurst();
   office.setBossBubble(`Assigned ${agent?.short_name || agentId}`);
   office.setAgentBubble(agentId, 'Working...', 99999);
-  showPopupCircle('Running', [agent?.short_name || agentId]);
-  renderAgents();
   office.render(appState?.agents || [], runningAgents);
 
   try {
@@ -379,70 +264,20 @@ async function handleRunAgent(agentId) {
       office.setBossBubble(`${res.agent.short_name} finished!`);
       applyState(res.state);
       voice.speak(res.reply);
-      schedulePopupHide(1600);
     }, 1000);
   } catch (err) {
     runningAgents.delete(agentId);
     if (err.data?.state) applyState(err.data.state);
-    renderAgents();
     office.render(appState?.agents || [], runningAgents);
     if (err.data?.blocked) {
       office.setAgentBubble(agentId, 'Waiting for creator!', 5500);
       office.setBossBubble('Creator must finish first');
-      showPopupCircle('Waiting for creator', [agent?.short_name || agentId], err.message);
       voice.speak(err.message);
-      schedulePopupHide(3000);
     }
   }
 }
 
-async function runProjectStep(projectId) {
-  const proj = appState?.projects?.find((p) => p.id === projectId);
-  if (!proj || proj.stage === 'completed') return;
-
-  const team = (proj.assigned_agents || []).filter((id) => getAgent(id)?.is_enabled);
-  const activeTeam = team.length ? team : ['affil'];
-
-  const nextProgress = Math.min(100, (Number(proj.progress) || 0) + 35);
-  const nextStage = nextProgress >= 100 ? 'completed' : nextProgress >= 75 ? 'review' : 'in_progress';
-  const leadName = getAgent(activeTeam[0])?.name || 'Team';
-  const nextUpdate =
-    nextStage === 'completed'
-      ? `${leadName} finished all deliverables.`
-      : nextStage === 'review'
-        ? `${leadName} reached ${nextProgress}% and is ready for review.`
-        : `${leadName} advanced progress to ${nextProgress}%.`;
-
-  activeTeam.forEach((id) => {
-    runningAgents.add(id);
-    office.setAgentBubble(id, `${nextProgress}% working...`, 99999);
-  });
-  orb.pulseBurst();
-  renderAgents();
-  office.render(appState?.agents || [], runningAgents);
-
-  setTimeout(async () => {
-    try {
-      const res = await api.updateProject(projectId, {
-        progress: nextProgress,
-        stage: nextStage,
-        current_update: nextUpdate
-      });
-      activeTeam.forEach((id) => {
-        runningAgents.delete(id);
-        office.setAgentBubble(id, nextStage === 'completed' ? 'Done! 100%' : `${nextProgress}%`, 6000);
-      });
-      applyState(res.state);
-      voice.speak(`Update on ${proj.title}. ${nextUpdate}`);
-    } catch {
-      activeTeam.forEach((id) => runningAgents.delete(id));
-      renderAgents();
-      office.render(appState?.agents || [], runningAgents);
-    }
-  }, 1100);
-}
-
-// Home Orb click-to-talk
+// Home Orb & Voice Controls
 $('orbStage').addEventListener('click', () => {
   orb.pulseBurst();
   voice.toggleListening();
@@ -458,76 +293,14 @@ $('cmdForm').addEventListener('submit', (e) => {
   handleCommand(val);
 });
 
-$('projectForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const input = $('projectInput');
-  const title = input.value.trim();
-  if (!title) return;
-  input.value = '';
-  const res = await api.createProject(title);
-  applyState(res.state);
-});
-
-$('draftForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const input = $('draftInput');
-  const title = input.value.trim();
-  if (!title) return;
-  input.value = '';
-  const res = await api.addQueueItem(title, ['TikTok']);
-  applyState(res.state);
-});
-
-document.addEventListener('click', async (e) => {
-  const btn = e.target.closest('button');
-  if (!btn) return;
-
-  if (btn.dataset.run) {
-    handleRunAgent(btn.dataset.run);
-  } else if (btn.dataset.toggle) {
-    const res = await api.toggleAgent(btn.dataset.toggle);
-    applyState(res.state);
-    office.setBossBubble(`${res.agent.short_name} ${res.agent.is_enabled ? 'on' : 'off'}`);
-  } else if (btn.dataset.projWork) {
-    runProjectStep(Number(btn.dataset.projWork));
-  } else if (btn.dataset.projComplete) {
-    const res = await api.updateProject(Number(btn.dataset.projComplete), {
-      progress: 100,
-      stage: 'completed',
-      current_update: 'Completed.'
-    });
-    applyState(res.state);
-  } else if (btn.dataset.projDelete) {
-    const res = await api.deleteProject(Number(btn.dataset.projDelete));
-    applyState(res.state);
-  } else if (btn.dataset.approve) {
-    const res = await api.updateQueueItem(Number(btn.dataset.approve), { status: 'ready' });
-    applyState(res.state);
-  } else if (btn.dataset.post) {
-    try {
-      const res = await api.updateQueueItem(Number(btn.dataset.post), { status: 'posted' });
-      applyState(res.state);
-      voice.speak(`Posted to ${res.item.platforms.join(', ')}.`);
-    } catch {
-      // Ignore
-    }
-  } else if (btn.dataset.delete) {
-    const res = await api.deleteQueueItem(Number(btn.dataset.delete));
-    applyState(res.state);
-  }
-});
-
-document.addEventListener('change', async (e) => {
-  const cb = e.target;
-  if (!cb.dataset.platformId) return;
-  const id = Number(cb.dataset.platformId);
-  const item = appState.queue.find((q) => q.id === id);
-  if (!item) return;
-  const nextPlatforms = cb.checked
-    ? [...new Set([...item.platforms, cb.value])]
-    : item.platforms.filter((p) => p !== cb.value);
-  const res = await api.updateQueueItem(id, { platforms: nextPlatforms });
-  applyState(res.state);
+$('speakSummaryBtn')?.addEventListener('click', () => {
+  voice.unlockAudio();
+  const list = appState?.summaries || [];
+  const connected = list.filter((s) => s.status === 'connected');
+  const text = connected.length
+    ? connected.map((s) => `${s.platform}: ${s.headline}`).join(' ')
+    : 'No platforms are connected yet. Authorize your accounts to hear your live briefing.';
+  voice.speak(text);
 });
 
 // Press M anywhere outside inputs to talk
@@ -544,8 +317,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// --- Instant Multi-Page Router (Home, Team, Agents, Progress, Queue — Zero Scrolling on Home & Team) ---
-const VALID_PAGES = new Set(['home', 'team', 'agents', 'progress', 'queue']);
+// --- Instant 3-Page Router (Home, Office, Summary) ---
+const VALID_PAGES = new Set(['home', 'team', 'summary']);
 
 function navigateTo(pageName, updateHash = true) {
   const target = VALID_PAGES.has(pageName) ? pageName : 'home';

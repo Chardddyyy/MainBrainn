@@ -15,22 +15,19 @@
   <!-- Global Full-Viewport 3D Pink Particle Background + Home Voice Orb -->
   <div id="orb3dContainer" aria-hidden="true"></div>
 
-  <!-- Minimal Navigation -->
+  <!-- Minimal 3-Page Navigation -->
   <header class="nav">
     <a class="wordmark" href="#home" data-page-link="home">Main Brain</a>
     <nav class="nav-links" aria-label="Pages">
       <a href="#home" class="active" data-page-link="home">Home</a>
-      <a href="#team" data-page-link="team">Team</a>
-      <a href="#agents" data-page-link="agents">Agents</a>
-      <a href="#progress" data-page-link="progress">Progress</a>
-      <a href="#queue" data-page-link="queue">Queue</a>
+      <a href="#team" data-page-link="team">Office</a>
+      <a href="#summary" data-page-link="summary">Summary</a>
     </nav>
   </header>
 
   <!-- PAGE: Home (Full-Screen 3D Voice Orb — Zero Scrolling) -->
   <section class="page page-home active" id="page-home" data-page="home" aria-label="Home">
     <div class="orb-stage" id="orbStage" title="Tap to talk">
-      <!-- Pop-up Voice & Active Agent Circle -->
       <div class="orb-popup-circle" id="orbPopupCircle" aria-hidden="true">
         <div class="popup-ring-outer"></div>
         <div class="popup-ring-inner"></div>
@@ -60,7 +57,7 @@
           type="text"
           autocomplete="off"
           aria-label="Ask Main Brain"
-          placeholder="Ask anything — or say Hey MainBrain..."
+          placeholder="Ask anything — or say Hey Brain..."
         >
 
         <button type="submit" class="send-btn">Send</button>
@@ -68,7 +65,7 @@
     </div>
   </section>
 
-  <!-- PAGE: Team (100% Static Full-Viewport Realistic AI Office — Zero Scrolling) -->
+  <!-- PAGE: Office (100% Static Full-Viewport Realistic AI Office) -->
   <main class="page page-office" id="page-team" data-page="team" hidden>
     <div class="office-static-shell">
       <div class="office-top-strip">
@@ -80,49 +77,15 @@
     </div>
   </main>
 
-  <!-- PAGE: Agents (Separated Video Studio, Posting Desk & Inbox/Comms Lists) -->
-  <main class="page page-inner" id="page-agents" data-page="agents" hidden>
+  <!-- PAGE: Summary (Emails, Calendar, Messenger, Facebook & Page Notifications) -->
+  <main class="page page-inner" id="page-summary" data-page="summary" hidden>
     <div class="workspace">
       <section class="section">
         <div class="section-head">
-          <h2>Agents</h2>
-          <span class="section-meta" id="agentsSummary">10 active</span>
+          <h2>Summary</h2>
+          <button type="button" class="text-btn accent" id="speakSummaryBtn">Read aloud</button>
         </div>
-        <div id="agentGroups"></div>
-      </section>
-    </div>
-  </main>
-
-  <!-- PAGE: Progress -->
-  <main class="page page-inner" id="page-progress" data-page="progress" hidden>
-    <div class="workspace">
-      <section class="section">
-        <div class="section-head">
-          <h2>Progress</h2>
-          <span class="section-meta" id="progressSummary">0 in progress</span>
-        </div>
-        <form class="inline-form" id="projectForm">
-          <input id="projectInput" type="text" placeholder="Add a project or request..." autocomplete="off">
-          <button type="submit" class="text-btn">Add</button>
-        </form>
-        <div id="projectList"></div>
-      </section>
-    </div>
-  </main>
-
-  <!-- PAGE: Queue -->
-  <main class="page page-inner" id="page-queue" data-page="queue" hidden>
-    <div class="workspace">
-      <section class="section">
-        <div class="section-head">
-          <h2>Queue</h2>
-          <span class="section-meta" id="queueSummary">0 waiting</span>
-        </div>
-        <form class="inline-form" id="draftForm">
-          <input id="draftInput" type="text" placeholder="Add a draft to the queue..." autocomplete="off">
-          <button type="submit" class="text-btn">Add</button>
-        </form>
-        <div id="queueList"></div>
+        <div id="summaryList"></div>
       </section>
     </div>
   </main>

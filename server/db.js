@@ -64,6 +64,15 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
   );
+
+  CREATE TABLE IF NOT EXISTS summaries (
+    id TEXT PRIMARY KEY,
+    platform TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'disconnected',
+    headline TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
 `);
 
 // Safe migration: ensure depends_on column exists on older DB files
@@ -310,6 +319,25 @@ function seedOrUpgradeRoster() {
   for (const [id, sn] of Object.entries(specificShortNames)) {
     updName.run(sn, id);
   }
+
+  // Seed default platform summaries if empty (generic placeholders safe for GitHub)
+  const sumCount = db.prepare('SELECT COUNT(*) AS c FROM summaries').get().c;
+  if (sumCount === 0) {
+    const insSum = db.prepare(`
+      INSERT INTO summaries (id, platform, status, headline, details)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    const defaults = [
+      ['gmail', 'Gmail', 'disconnected', 'Connect Gmail to summarize priority emails.', []],
+      ['gcalendar', 'Google Calendar', 'disconnected', 'Connect Google Calendar to view today and upcoming events.', []],
+      ['messenger', 'Facebook Messenger', 'disconnected', 'Authorize Facebook to summarize Messenger chats and auto-replies.', []],
+      ['fb_notifications', 'Facebook Notifications', 'disconnected', 'Authorize Facebook to summarize your account notifications.', []],
+      ['fb_page', 'Facebook Page Notifications', 'disconnected', 'Authorize your Facebook Page to track client messages, comments, and leads.', []]
+    ];
+    for (const [id, platform, status, headline, details] of defaults) {
+      insSum.run(id, platform, status, headline, JSON.stringify(details));
+    }
+  }
 }
 
 export function getSetting(key, fallback = null) {
@@ -524,11 +552,34 @@ export function deleteProject(id) {
   return res.changes > 0;
 }
 
+export function getSummaries() {
+  return db.prepare('SELECT * FROM summaries ORDER BY rowid ASC').all().map(row => ({
+    ...row,
+    details: safeJsonParse(row.details, [])
+  }));
+}
+
+export function upsertSummary(id, { status, headline, details }) {
+  const existing = db.prepare('SELECT * FROM summaries WHERE id = ?').get(id);
+  if (!existing) return null;
+  const nextStatus = status ?? existing.status;
+  const nextHeadline = headline ?? existing.headline;
+  const nextDetails = Array.isArray(details) ? JSON.stringify(details) : existing.details;
+  db.prepare(`
+    UPDATE summaries
+    SET status = ?, headline = ?, details = ?, updated_at = datetime('now', 'localtime')
+    WHERE id = ?
+  `).run(nextStatus, nextHeadline, nextDetails, id);
+  const updated = db.prepare('SELECT * FROM summaries WHERE id = ?').get(id);
+  return { ...updated, details: safeJsonParse(updated.details, []) };
+}
+
 export function getFullState() {
   const agents = getAgents();
   const queue = getQueue();
   const logs = getLogs(50);
   const projects = getProjects();
+  const summaries = getSummaries();
   const settings = {
     voice_enabled: true,
     continuous_mode: getSetting('continuous_mode', 'false') === 'true',
@@ -543,7 +594,7 @@ export function getFullState() {
     waitingQueue: queue.filter(q => q.status !== 'posted').length,
     activeProjects: projects.filter(p => p.stage !== 'completed').length
   };
-  return { agents, queue, logs, projects, settings, stats };
+  return { agents, queue, logs, projects, summaries, settings, stats };
 }
 
 function safeJsonParse(str, fallback) {
