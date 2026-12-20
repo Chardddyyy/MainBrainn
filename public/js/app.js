@@ -824,6 +824,24 @@ async function boot() {
   };
   document.addEventListener('pointerdown', ensureHandsFree, { once: true });
   document.addEventListener('keydown', ensureHandsFree, { once: true });
+
+  // Auto-refresh live state every 30s so new Aprosopo Messenger chats appear & trigger device alerts
+  let lastMessengerKey = '';
+  setInterval(async () => {
+    try {
+      const fresh = await api.getState();
+      const mSum = (fresh.summaries || []).find((s) => s.id === 'messenger');
+      const newest = mSum?.details?.[0];
+      const key = newest ? `${newest.who}|${newest.time}|${newest.text}` : '';
+      if (lastMessengerKey && key && key !== lastMessengerKey) {
+        notifyDevice(`New Messenger · ${newest.who}`, newest.text);
+      }
+      if (key) lastMessengerKey = key;
+      applyState(fresh);
+    } catch {
+      // Ignore transient poll errors
+    }
+  }, 30000);
 }
 
 boot();

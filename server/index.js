@@ -33,7 +33,8 @@ import {
   createProject,
   updateProject,
   deleteProject,
-  getProject
+  getProject,
+  upsertSummary
 } from './db.js';
 import { processCommand, pickAgentsForRequest, transcribeAndReplyWithGemini, executeAgentTask } from './brain.js';
 import { synthesizeSpeechStream } from './elevenlabs.js';
@@ -470,8 +471,54 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// --- Live Auto-Sync: Pulls real Aprosopo Messenger alerts delivered by Zapier into Gmail ---
+async function syncMessengerFromGmail() {
+  try {
+    const { stdout } = await execFileAsync(
+      'gmail',
+      ['readonly', 'read', 'subject:"New Aprosopo Messenger message"', '--json'],
+      { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
+    );
+    const parsed = JSON.parse(stdout || '[]');
+    const list = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+    if (!list.length) return;
+
+    const details = [];
+    for (const msg of list.slice(0, 10)) {
+      const text = String(msg.body || msg.snippet || '');
+      const fromMatch = text.match(/From:\s*(.+?)(?:\r?\n|\s+Time:)/i);
+      const timeMatch = text.match(/Time:\s*([0-9T:.\-Z]+)/i);
+      const bodyMatch = text.match(/Message:\s*(.+?)(?:\r?\n|Auto-reply sent:|$)/i);
+
+      const who = (fromMatch?.[1] || 'Aprosopo Follower').trim();
+      const rawTime = timeMatch?.[1] || (msg.internalDate ? new Date(Number(msg.internalDate)).toISOString() : '');
+      const d = rawTime ? new Date(rawTime) : null;
+      const timeLabel =
+        d && !Number.isNaN(d.getTime())
+          ? d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+          : 'Recent';
+      const content = (bodyMatch?.[1] || msg.snippet || '').trim();
+      if (content) {
+        details.push({ who, time: timeLabel, text: content });
+      }
+    }
+
+    if (details.length) {
+      upsertSummary('messenger', {
+        status: 'connected',
+        headline: `${details.length} live message${details.length === 1 ? '' : 's'} on Aprosopo Page Messenger (auto-replied by Zapier).`,
+        details
+      });
+    }
+  } catch {
+    // Non-fatal if Gmail CLI is temporarily unavailable
+  }
+}
+
 server.listen(PORT, HOST, () => {
   console.log(`\n  ✦ MAIN BRAIN CORE ONLINE`);
   console.log(`  ✦ Local URL: http://localhost:${PORT}`);
   console.log(`  ✦ Database:  data/mainbrain.db (SQLite)\n`);
+  syncMessengerFromGmail();
+  setInterval(syncMessengerFromGmail, 30_000);
 });
