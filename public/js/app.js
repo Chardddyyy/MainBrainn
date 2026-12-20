@@ -19,43 +19,19 @@ let appState = null;
 const runningAgents = new Set();
 let pendingHomeEmail = null;
 
-// --- Native Device Notifications (macOS / Windows / Android) ---
-function updateNotifyBtn() {
-  const btn = $('notifyBtn');
-  if (!btn) return;
-  if (!('Notification' in window)) {
-    btn.hidden = true;
-    return;
-  }
-  if (Notification.permission === 'granted') {
-    btn.textContent = 'Alerts On';
-    btn.classList.add('active');
-  } else if (Notification.permission === 'denied') {
-    btn.textContent = 'Alerts Blocked';
-    btn.classList.remove('active');
-  } else {
-    btn.textContent = 'Enable Alerts';
-    btn.classList.remove('active');
-  }
-}
-
+// --- Native Device Notifications (Auto-Enabled on macOS / Windows / Android) ---
+let notifPrompted = false;
 async function enableDeviceNotifications() {
   if (!('Notification' in window)) return false;
-  if (Notification.permission === 'granted') {
-    updateNotifyBtn();
-    return true;
-  }
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied' || notifPrompted) return false;
+  notifPrompted = true;
   try {
     const perm = await Notification.requestPermission();
-    updateNotifyBtn();
-    if (perm === 'granted') {
-      notifyDevice('Main Brain Alerts Enabled', 'Master, you will now receive live device notifications.');
-      return true;
-    }
+    return perm === 'granted';
   } catch {
-    // Ignore
+    return false;
   }
-  return false;
 }
 
 function notifyDevice(title, body) {
@@ -699,7 +675,6 @@ $('cmdForm').addEventListener('submit', (e) => {
   handleCommand(val);
 });
 
-$('notifyBtn')?.addEventListener('click', () => enableDeviceNotifications());
 $('haCancelBtn')?.addEventListener('click', () => hideHomeApprovalCard());
 $('homeApprovalCard')?.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -831,7 +806,7 @@ window.addEventListener('hashchange', () => {
 });
 
 async function boot() {
-  updateNotifyBtn();
+  enableDeviceNotifications();
   const initial = window.location.hash.replace('#', '') || 'home';
   navigateTo(initial, false);
   try {
@@ -845,6 +820,7 @@ async function boot() {
   const ensureHandsFree = () => {
     voice.unlockAudio();
     voice.armAlwaysOn(true);
+    enableDeviceNotifications();
   };
   document.addEventListener('pointerdown', ensureHandsFree, { once: true });
   document.addEventListener('keydown', ensureHandsFree, { once: true });
