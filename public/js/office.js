@@ -35,12 +35,12 @@ const ROOMS = {
     doorIn: { x: 576, y: 356 }, doorOut: { x: 524, y: 356 }, hub: 'mid'
   },
   lounge: {
-    x: 18, y: 496, w: 218, h: 166, label: 'LOUNGE', floor: '#21232d', accent: '#64748b',
+    x: 18, y: 496, w: 218, h: 166, label: 'GAMING & WATCHING', floor: '#21232d', accent: '#f472b6',
     doorSide: 'top', doorPos: 148, doorW: 36,
     doorIn: { x: 148, y: 516 }, doorOut: { x: 148, y: 478 }, hub: 'lower'
   },
   pantry: {
-    x: 254, y: 496, w: 240, h: 166, label: 'PANTRY & COFFEE', floor: '#222530', accent: '#64748b',
+    x: 254, y: 496, w: 240, h: 166, label: 'PANTRY & DINING', floor: '#222530', accent: '#fbbf24',
     doorSide: 'top', doorPos: 374, doorW: 38,
     doorIn: { x: 374, y: 516 }, doorOut: { x: 374, y: 478 }, hub: 'lower'
   },
@@ -86,11 +86,15 @@ const AGENT_STATIONS = {
 };
 
 const HANGOUTS = [
-  { room: 'pantry',   x: 348, y: 552, facing: -Math.PI / 2 },
-  { room: 'pantry',   x: 392, y: 626, facing: -Math.PI / 2 },
-  { room: 'lounge',   x: 118, y: 550, facing: Math.PI / 2 },
-  { room: 'lounge',   x: 158, y: 622, facing: -Math.PI / 2 },
-  { room: 'briefing', x: 132, y: 154, facing: -Math.PI / 2 }
+  { room: 'lounge',   x: 82,  y: 552, facing: Math.PI / 2,  activity: 'Gaming' },
+  { room: 'lounge',   x: 138, y: 552, facing: Math.PI / 2,  activity: 'Gaming' },
+  { room: 'lounge',   x: 114, y: 610, facing: -Math.PI / 2, activity: 'Watching' },
+  { room: 'pantry',   x: 334, y: 632, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 368, y: 632, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 402, y: 632, facing: -Math.PI / 2, activity: 'Coffee' },
+  { room: 'pantry',   x: 334, y: 552, facing: -Math.PI / 2, activity: 'Coffee' },
+  { room: 'briefing', x: 108, y: 104, facing: -Math.PI / 2, activity: 'Watching' },
+  { room: 'briefing', x: 152, y: 142, facing: -Math.PI / 2, activity: 'Watching' }
 ];
 
 const SPECIALIST_LOOKS = {
@@ -284,14 +288,25 @@ export class VisualOffice {
     this.agents.forEach((a, i) => {
       const desk = AGENT_STATIONS[a.id] || { room: 'workstation', x: 200 + i * 30, y: 340, facing: -Math.PI / 2 };
       if (!this.actors.has(a.id)) {
+        // Start half of idle agents in Gaming/Watching/Eating rooms so the office immediately looks alive!
+        const startAtHangout = !this.runningIds.has(a.id) && i % 2 === 1;
+        const spot = startAtHangout ? HANGOUTS[i % HANGOUTS.length] : null;
         this.actors.set(a.id, {
-          x: desk.x, y: desk.y, room: desk.room, targetRoom: desk.room,
-          path: [], facing: desk.facing, finalFacing: desk.facing,
-          nextWander: now + 6000 + Math.random() * 9000, phase: i * 0.9
+          x: spot ? spot.x : desk.x,
+          y: spot ? spot.y : desk.y,
+          room: spot ? spot.room : desk.room,
+          targetRoom: spot ? spot.room : desk.room,
+          path: [],
+          facing: spot ? spot.facing : desk.facing,
+          finalFacing: spot ? spot.facing : desk.facing,
+          activity: spot ? spot.activity : null,
+          nextWander: now + 4500 + Math.random() * 7000,
+          phase: i * 0.9
         });
       }
       if (this.runningIds.has(a.id) && now > this.meetingUntil) {
         const actor = this.actors.get(a.id);
+        actor.activity = null;
         if (actor.targetRoom !== desk.room || Math.hypot(actor.x - desk.x, actor.y - desk.y) > 8) {
           this.sendActorTo(actor, desk.room, desk.x, desk.y, desk.facing);
         }
@@ -398,18 +413,33 @@ export class VisualOffice {
     // 5. HYPER-REALISTIC COMMAND CENTER (Live Moving Analytics, Radar Sweep & Data Arcs!)
     this.drawCommandCenterAnalytics(ctx, t);
 
-    // 6. LOUNGE
-    ctx.fillStyle = '#2c2836';
-    ctx.fillRect(52, 566, 134, 78);
-    this.drawDropShadow(ctx, 58, 522, 120, 32);
-    ctx.fillStyle = '#2b2f3c';
-    ctx.beginPath(); ctx.roundRect(58, 518, 120, 32, 6); ctx.fill();
-    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.stroke();
-    this.drawWoodFurniture(ctx, 82, 584, 74, 34, true);
-    this.drawWarmLight(ctx, 200, 560, 32);
+    // 6. GAMING & WATCHING ROOM (Bottom-Left — Big Animated Gaming/Cinema TV + Sofa + Console!)
+    ctx.fillStyle = '#282236';
+    ctx.fillRect(42, 562, 152, 82); // Rug
+    // Plush couch facing bottom TV
+    this.drawDropShadow(ctx, 56, 524, 122, 30);
+    ctx.fillStyle = '#2d2842';
+    ctx.beginPath(); ctx.roundRect(56, 520, 122, 30, 6); ctx.fill();
+    ctx.strokeStyle = '#6d28d9'; ctx.lineWidth = 1; ctx.stroke();
+    // Coffee table with game controllers
+    this.drawWoodFurniture(ctx, 80, 574, 74, 24, true);
+    ctx.fillStyle = '#38e8ff'; ctx.fillRect(94, 582, 10, 6);
+    ctx.fillStyle = '#f472b6'; ctx.fillRect(130, 582, 10, 6);
+    // Big Glowing Gaming/Movie TV on bottom wall with animated gameplay colors!
+    ctx.fillStyle = '#090b16';
+    ctx.fillRect(58, 642, 118, 12);
+    const tvHue = (t * 60) % 360;
+    ctx.fillStyle = `hsla(${tvHue}, 85%, 65%, 0.75)`;
+    ctx.fillRect(62, 644, 110, 6);
+    // Soft TV glow onto rug
+    const tvGlow = ctx.createLinearGradient(117, 642, 117, 600);
+    tvGlow.addColorStop(0, `hsla(${tvHue}, 85%, 60%, 0.25)`);
+    tvGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = tvGlow;
+    ctx.fillRect(56, 600, 122, 42);
     this.drawPlant(ctx, 206, 522);
 
-    // 7. PANTRY & COFFEE BAR (with animated espresso steam!)
+    // 7. PANTRY & DINING (Bottom-Center-Left — Fridge, Espresso, Plates of Food!)
     ctx.fillStyle = '#94a3b8';
     ctx.fillRect(270, 512, 34, 48);
     ctx.fillStyle = '#fde047'; ctx.fillRect(278, 524, 6, 6);
@@ -417,7 +447,6 @@ export class VisualOffice {
     ctx.fillStyle = '#2e3342';
     ctx.fillRect(312, 512, 162, 30);
     ctx.fillStyle = '#0f172a'; ctx.fillRect(322, 516, 22, 20);
-    // Animated coffee steam
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.lineWidth = 1.2;
     const steamY = (t * 14) % 10;
@@ -425,7 +454,12 @@ export class VisualOffice {
     ctx.fillStyle = '#1e293b'; ctx.fillRect(356, 516, 30, 18);
     ctx.fillStyle = '#64748b'; ctx.fillRect(404, 518, 28, 16);
     this.drawWoodFurniture(ctx, 312, 582, 114, 38, true);
+    // Food plates & mugs on dining table
     for (let s = 0; s < 3; s++) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath(); ctx.arc(334 + s * 34, 602, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = s === 1 ? '#fb923c' : '#34d399';
+      ctx.beginPath(); ctx.arc(334 + s * 34, 602, 3.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#5c3a21';
       ctx.beginPath(); ctx.arc(334 + s * 34, 632, 8.5, 0, Math.PI * 2); ctx.fill();
     }
@@ -938,21 +972,26 @@ export class VisualOffice {
 
       if (!this.stepPath(actor, inMeeting || isRun ? 2.5 : 1.05) && !inMeeting) {
         if (isRun) {
+          actor.activity = null;
           if (actor.room !== desk.room || Math.hypot(actor.x - desk.x, actor.y - desk.y) > 4) {
             this.sendActorTo(actor, desk.room, desk.x, desk.y, desk.facing);
           }
         } else if (!a.is_enabled) {
+          actor.activity = 'Break';
           if (actor.room !== 'lounge') {
-            this.sendActorTo(actor, 'lounge', 110 + (actor.phase * 15) % 85, 555 + (actor.phase * 11) % 60, Math.PI / 2);
+            this.sendActorTo(actor, 'lounge', 82 + (actor.phase * 15) % 85, 552, Math.PI / 2);
           }
         } else if (now > actor.nextWander) {
+          // Idle agents spend most of their break time Gaming, Watching, or Eating!
           if (Math.random() < 0.72) {
-            this.sendActorTo(actor, desk.room, desk.x, desk.y, desk.facing);
-          } else {
             const spot = HANGOUTS[Math.floor(Math.random() * HANGOUTS.length)];
+            actor.activity = spot.activity;
             this.sendActorTo(actor, spot.room, spot.x, spot.y, spot.facing);
+          } else {
+            actor.activity = null;
+            this.sendActorTo(actor, desk.room, desk.x, desk.y, desk.facing);
           }
-          actor.nextWander = now + 10000 + Math.random() * 10000;
+          actor.nextWander = now + 9000 + Math.random() * 9000;
         }
       }
     }
@@ -1037,8 +1076,28 @@ export class VisualOffice {
       const bubble = this.bubbles.get(a.id);
       const look = SPECIALIST_LOOKS[a.id] || { hair: '#1e1b24', skin: '#e8bc9c', jacket: '#1f2937', accent: '#38e8ff' };
 
-      const tagText = isRun || bubble ? (bubble || 'Working').slice(0, 18) : isOff ? 'Off' : a.waiting_for_creators ? 'Waiting' : null;
-      const tagColor = isRun ? '#fbbf24' : isOff ? '#64748b' : a.waiting_for_creators ? '#fb923c' : look.accent;
+      const tagText = isRun || bubble
+        ? (bubble || 'Working').slice(0, 18)
+        : isOff
+          ? 'Break'
+          : actor.path.length === 0 && actor.activity
+            ? actor.activity
+            : a.waiting_for_creators
+              ? 'Waiting'
+              : null;
+      const tagColor = isRun
+        ? '#fbbf24'
+        : isOff
+          ? '#64748b'
+          : actor.activity === 'Gaming'
+            ? '#f472b6'
+            : actor.activity === 'Watching'
+              ? '#60a5fa'
+              : actor.activity === 'Eating' || actor.activity === 'Coffee'
+                ? '#fbbf24'
+                : a.waiting_for_creators
+                  ? '#fb923c'
+                  : look.accent;
 
       drawList.push({
         y: actor.y,
