@@ -152,14 +152,15 @@ const voice = new VoiceEngine({
 
         // Voice approval / cancellation when a Gmail draft is awaiting Master's confirmation!
         if (pendingHomeEmail && /\b(yes|yeah|yep|approve|approved|send|send it|confirm|go ahead|do it)\b/i.test(res.transcript)) {
+          $('cmdInput').value = '';
           await approveAndSendHomeEmail();
           return;
         }
         if (pendingHomeEmail && /\b(no|cancel|stop|never mind|abort|discard)\b/i.test(res.transcript)) {
+          $('cmdInput').value = '';
           hideHomeApprovalCard();
           showPopupCircle('Cancelled', [], 'Understood, Master. Email draft cancelled.');
           schedulePopupHide(2800);
-          voice.speak('Understood, Master. Email draft cancelled.');
           return;
         }
 
@@ -201,7 +202,8 @@ const voice = new VoiceEngine({
       if (res.pendingAction?.type === 'send_email') {
         showHomeApprovalCard(res.pendingAction);
       }
-      if (res.reply) voice.speak(res.reply);
+      // Automatically clear the chat text box after executing Master's spoken command
+      $('cmdInput').value = '';
     } catch (err) {
       if (err?.name === 'AbortError' || signal?.aborted) return;
       if (clipMode === 'awake') {

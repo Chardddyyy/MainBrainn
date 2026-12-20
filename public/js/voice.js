@@ -426,63 +426,11 @@ export class VoiceEngine {
   }
 
   /**
-   * ElevenLabs-ONLY playback (zero browser/OS fallback voices).
+   * AI voice output disabled by user preference — keeps replies clean in the center circle
+   * with zero ElevenLabs quota/API error popups.
    */
-  async speak(text) {
-    if (!this.voiceEnabled || !text) return;
-    this.stopSpeaking();
-
-    this.ttsAbortController = new AbortController();
-    const myTts = this.ttsAbortController;
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
-          signal: myTts.signal
-        });
-        if (myTts.signal.aborted) return;
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          if (res.status === 401 || res.status === 402 || res.status === 403) {
-            if (this.onError) this.onError(errData.error || 'ElevenLabs voice error.');
-            return;
-          }
-          continue;
-        }
-
-        const arrayBuf = await res.arrayBuffer();
-        if (myTts.signal.aborted) return;
-
-        const ctx = this.ensureAudioCtx();
-        if (ctx.state === 'suspended') await ctx.resume();
-        const audioBuffer = await ctx.decodeAudioData(arrayBuf.slice(0));
-        if (myTts.signal.aborted) return;
-
-        const src = ctx.createBufferSource();
-        src.buffer = audioBuffer;
-        src.connect(ctx.destination);
-        this.activeSource = src;
-
-        this.speaking = true;
-        this.emitState();
-
-        src.onended = () => {
-          if (this.activeSource === src) {
-            this.activeSource = null;
-            this.speaking = false;
-            this.emitState();
-          }
-        };
-
-        src.start(0);
-        return;
-      } catch (err) {
-        if (err?.name === 'AbortError' || myTts.signal.aborted) return;
-      }
-    }
+  async speak() {
+    // Intentionally silent (text replies appear cleanly in the orb popup circle)
   }
 
   stopSpeaking() {

@@ -1044,134 +1044,137 @@ export class VisualOffice {
       }
     }
 
-    ctx.save();
-    ctx.scale(this.dpr, this.dpr);
-    this.drawFloorPlan(ctx, t);
-    this.drawCoffeeRover(ctx, t);
+    // Always reset transform matrix every frame so the Office can NEVER zoom or drift
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    try {
+      this.drawFloorPlan(ctx, t);
+      this.drawCoffeeRover(ctx, t);
 
-    // Draw Boss, Manager, Janitor, and all 10 Specialists sorted by Y
-    const drawList = [];
-
-    drawList.push({
-      y: this.boss.y,
-      fn: () =>
-        this.drawPerson(
-          ctx,
-          {
-            x: this.boss.x,
-            y: this.boss.y,
-            facing: this.boss.facing,
-            walking: this.boss.path.length > 0,
-            phase: 0,
-            look: { hair: '#111827', skin: '#efc6a6', jacket: '#18181b', accent: '#fbbf24' },
-            label: 'Boss',
-            tagText: this.boss.bubble,
-            tagColor: '#fbbf24',
-            isHighlight: true
-          },
-          t
-        )
-    });
-
-    drawList.push({
-      y: this.manager.y,
-      fn: () =>
-        this.drawPerson(
-          ctx,
-          {
-            x: this.manager.x,
-            y: this.manager.y,
-            facing: this.manager.facing,
-            walking: this.manager.path.length > 0,
-            phase: 0.2,
-            look: { hair: '#1e1b24', skin: '#ecc3a4', jacket: '#311b47', accent: '#fbbf24' },
-            label: 'AI Manager',
-            tagText: this.manager.bubble,
-            tagColor: '#ec4899',
-            isHighlight: inMeeting || this.hoveredId === 'manager'
-          },
-          t
-        )
-    });
-
-    drawList.push({
-      y: this.janitor.y,
-      fn: () =>
-        this.drawPerson(
-          ctx,
-          {
-            x: this.janitor.x,
-            y: this.janitor.y,
-            facing: this.janitor.facing,
-            walking: this.janitor.path.length > 0,
-            phase: 1.7,
-            look: { hair: '#3f3f46', skin: '#e5b899', jacket: '#115e59', accent: '#2dd4bf' },
-            label: 'Janitor',
-            tagText: this.janitor.path.length > 0 ? 'Cleaning' : 'On Standby',
-            tagColor: '#2dd4bf',
-            isHighlight: this.hoveredId === 'janitor',
-            extra: 'mop'
-          },
-          t
-        )
-    });
-
-    for (const a of this.agents) {
-      const actor = this.actors.get(a.id);
-      if (!actor) continue;
-      const isRun = this.runningIds.has(a.id);
-      const isOff = !a.is_enabled;
-      const isHover = this.hoveredId === a.id;
-      const bubble = this.bubbles.get(a.id);
-      const look = SPECIALIST_LOOKS[a.id] || { hair: '#1e1b24', skin: '#e8bc9c', jacket: '#1f2937', accent: '#38e8ff' };
-
-      const tagText = isRun || bubble
-        ? (bubble || 'Working').slice(0, 18)
-        : isOff
-          ? 'Break'
-          : actor.path.length === 0 && actor.activity
-            ? actor.activity
-            : a.waiting_for_creators
-              ? 'Waiting'
-              : null;
-      const tagColor = isRun
-        ? '#fbbf24'
-        : isOff
-          ? '#64748b'
-          : actor.activity === 'Gaming'
-            ? '#f472b6'
-            : actor.activity === 'Watching'
-              ? '#60a5fa'
-              : actor.activity === 'Eating' || actor.activity === 'Coffee'
-                ? '#fbbf24'
-                : a.waiting_for_creators
-                  ? '#fb923c'
-                  : look.accent;
+      // Draw Boss, Manager, Janitor, and all 10 Specialists sorted by Y
+      const drawList = [];
 
       drawList.push({
-        y: actor.y,
+        y: this.boss.y,
         fn: () =>
           this.drawPerson(
             ctx,
             {
-              x: actor.x,
-              y: actor.y,
-              facing: actor.facing,
-              walking: actor.path.length > 0,
-              phase: actor.phase,
-              look,
-              label: a.short_name,
-              tagText,
-              tagColor,
-              isOff,
-              isHighlight: isHover || isRun
+              x: this.boss.x,
+              y: this.boss.y,
+              facing: this.boss.facing,
+              walking: this.boss.path.length > 0,
+              phase: 0,
+              look: { hair: '#111827', skin: '#efc6a6', jacket: '#18181b', accent: '#fbbf24' },
+              label: 'Boss',
+              tagText: this.boss.bubble,
+              tagColor: '#fbbf24',
+              isHighlight: true
             },
             t
           )
       });
-    }
 
-    drawList.sort((a, b) => a.y - b.y).forEach((item) => item.fn());
-    ctx.restore();
+      drawList.push({
+        y: this.manager.y,
+        fn: () =>
+          this.drawPerson(
+            ctx,
+            {
+              x: this.manager.x,
+              y: this.manager.y,
+              facing: this.manager.facing,
+              walking: this.manager.path.length > 0,
+              phase: 0.2,
+              look: { hair: '#1e1b24', skin: '#ecc3a4', jacket: '#311b47', accent: '#fbbf24' },
+              label: 'AI Manager',
+              tagText: this.manager.bubble,
+              tagColor: '#ec4899',
+              isHighlight: inMeeting || this.hoveredId === 'manager'
+            },
+            t
+          )
+      });
+
+      drawList.push({
+        y: this.janitor.y,
+        fn: () =>
+          this.drawPerson(
+            ctx,
+            {
+              x: this.janitor.x,
+              y: this.janitor.y,
+              facing: this.janitor.facing,
+              walking: this.janitor.path.length > 0,
+              phase: 1.7,
+              look: { hair: '#3f3f46', skin: '#e5b899', jacket: '#115e59', accent: '#2dd4bf' },
+              label: 'Janitor',
+              tagText: this.janitor.path.length > 0 ? 'Cleaning' : 'On Standby',
+              tagColor: '#2dd4bf',
+              isHighlight: this.hoveredId === 'janitor',
+              extra: 'mop'
+            },
+            t
+          )
+      });
+
+      for (const a of this.agents) {
+        const actor = this.actors.get(a.id);
+        if (!actor) continue;
+        const isRun = this.runningIds.has(a.id);
+        const isOff = !a.is_enabled;
+        const isHover = this.hoveredId === a.id;
+        const bubble = this.bubbles.get(a.id);
+        const look = SPECIALIST_LOOKS[a.id] || { hair: '#1e1b24', skin: '#e8bc9c', jacket: '#1f2937', accent: '#38e8ff' };
+
+        const tagText = isRun || bubble
+          ? (bubble || 'Working').slice(0, 18)
+          : isOff
+            ? 'Break'
+            : actor.path.length === 0 && actor.activity
+              ? actor.activity
+              : a.waiting_for_creators
+                ? 'Waiting'
+                : null;
+        const tagColor = isRun
+          ? '#fbbf24'
+          : isOff
+            ? '#64748b'
+            : actor.activity === 'Gaming'
+              ? '#f472b6'
+              : actor.activity === 'Watching'
+                ? '#60a5fa'
+                : actor.activity === 'Eating' || actor.activity === 'Coffee'
+                  ? '#fbbf24'
+                  : a.waiting_for_creators
+                    ? '#fb923c'
+                    : look.accent;
+
+        drawList.push({
+          y: actor.y,
+          fn: () =>
+            this.drawPerson(
+              ctx,
+              {
+                x: actor.x,
+                y: actor.y,
+                facing: actor.facing,
+                walking: actor.path.length > 0,
+                phase: actor.phase,
+                look,
+                label: a.short_name,
+                tagText,
+                tagColor,
+                isOff,
+                isHighlight: isHover || isRun
+              },
+              t
+            )
+        });
+      }
+
+      drawList.sort((a, b) => a.y - b.y).forEach((item) => item.fn());
+    } finally {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
   }
 }
