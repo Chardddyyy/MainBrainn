@@ -6,8 +6,9 @@
  * - Supports live barge-in while thinking/speaking + ElevenLabs/local OS voice replies
  */
 export class VoiceEngine {
-  constructor({ onAudioRecorded, onStateChange, onAudioLevel, onError }) {
+  constructor({ onAudioRecorded, onLiveTranscript, onStateChange, onAudioLevel, onError }) {
     this.onAudioRecorded = onAudioRecorded;
+    this.onLiveTranscript = onLiveTranscript;
     this.onStateChange = onStateChange;
     this.onAudioLevel = onAudioLevel;
     this.onError = onError;
@@ -43,10 +44,13 @@ export class VoiceEngine {
     this.noiseFloor = 0.008;
 
     this.abortController = null;
-    this.currentAudio = null;
+    this.audioEl = new Audio();
+    this.audioEl.preload = 'auto';
+    this.currentAudioUrl = null;
     this.currentUtter = null;
     this.speakTimer = null;
     this.preferredVoice = null;
+    this.liveRec = null;
 
     if (this.ttsSupported) {
       this.pickBrowserVoice();
@@ -55,18 +59,29 @@ export class VoiceEngine {
   }
 
   unlockAudio() {
-    // Always resume AudioContext if Chrome started it suspended!
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       this.audioCtx.resume().catch(() => {});
     }
-    if (this.audioUnlocked || !this.ttsSupported) return;
+    if (this.audioUnlocked) return;
     this.audioUnlocked = true;
+    // Unlock HTMLAudioElement for ElevenLabs MP3 playback
     try {
-      const primer = new SpeechSynthesisUtterance('');
-      primer.volume = 0;
-      window.speechSynthesis.speak(primer);
+      this.audioEl.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      this.audioEl.volume = 0;
+      const p = this.audioEl.play();
+      if (p && p.then) p.then(() => { this.audioEl.pause(); this.audioEl.volume = 1; }).catch(() => { this.audioEl.volume = 1; });
     } catch {
-      // Ignore
+      this.audioEl.volume = 1;
+    }
+    // Unlock browser fallback TTS
+    if (this.ttsSupported) {
+      try {
+        const primer = new SpeechSynthesisUtterance('');
+        primer.volume = 0;
+        window.speechSynthesis.speak(primer);
+      } catch {
+        // Ignore
+      }
     }
   }
 
@@ -194,20 +209,26 @@ export class VoiceEngine {
 
       const startThreshold = Math.max(0.016, this.noiseFloor * 2.2);
       const continueThreshold = Math.max(0.012, this.noiseFloor * 1.6);
-      const bargeThreshold = this.speaking ? Math.max(0.06, this.noiseFloor * 4.0) : Math.max(0.028, this.noiseFloor * 2.6);
 
-      // Live barge-in while thinking or speaking
-      if (this.speaking || this.processing) {
+      // While thinking or speaking, do NOT auto-abort from tiny room noise!
+      // Only interrupt speaking if user deliberately speaks loudly over Main Brain for ~0.4s.
+      if (this.processing) {
+        if (this.onAudioLevel) this.onAudioLevel(0.25);
+        return;
+      }
+
+      if (this.speaking) {
+        const bargeThreshold = Math.max(0.085, this.noiseFloor * 5.0);
         if (rms > bargeThreshold) {
           this.bargeFrames++;
-          if (this.bargeFrames >= 3) {
+          if (this.bargeFrames >= 10) {
             this.bargeFrames = 0;
             this.interruptAndListen();
           }
         } else {
           this.bargeFrames = 0;
         }
-        if (this.onAudioLevel) this.onAudioLevel(this.speaking ? 0.5 : 0.25);
+        if (this.onAudioLevel) this.onAudioLevel(0.45);
         return;
       }
 
@@ -267,11 +288,58 @@ export class VoiceEngine {
     this.preRollChunks = [];
     this.preRollSamples = 0;
 
-    if (mode === 'awake') this.emitState();
+    if (mode === 'awake') {
+      this.emitState();
+      this.startLivePreview();
+    }
+  }
+
+  /**
+   * Best-effort silent live preview into the text input while talking.
+   * Never shows errors if the browser's Web Speech service is offline — WAV + Gemini always handles final transcription.
+   */
+  startLivePreview() {
+    this.stopLivePreview();
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    try {
+      const rec = new SR();
+      rec.lang = 'en-US';
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.onresult = (ev) => {
+        let txt = '';
+        for (let i = 0; i < ev.results.length; i++) {
+          txt += ev.results[i][0].transcript;
+        }
+        if (txt.trim() && this.onLiveTranscript) {
+          this.onLiveTranscript(txt.trim());
+        }
+      };
+      rec.onerror = () => {}; // Silently ignore network/service errors
+      rec.start();
+      this.liveRec = rec;
+    } catch {
+      // Ignore
+    }
+  }
+
+  stopLivePreview() {
+    if (this.liveRec) {
+      try {
+        this.liveRec.onresult = null;
+        this.liveRec.onerror = null;
+        this.liveRec.abort();
+      } catch {
+        // Ignore
+      }
+      this.liveRec = null;
+    }
   }
 
   async finishClip() {
     if (!this.recording) return;
+    this.stopLivePreview();
     this.recording = false;
     this.manualListening = false;
     this.heardSpeechInClip = false;
@@ -415,23 +483,22 @@ export class VoiceEngine {
         });
         if (res.ok) {
           const blob = await res.blob();
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          this.currentAudio = audio;
+          if (this.currentAudioUrl) URL.revokeObjectURL(this.currentAudioUrl);
+          this.currentAudioUrl = URL.createObjectURL(blob);
+
+          const audio = this.audioEl;
+          audio.volume = 1;
+          audio.src = this.currentAudioUrl;
 
           audio.onplay = () => {
             this.speaking = true;
             this.emitState();
           };
           audio.onended = () => {
-            URL.revokeObjectURL(url);
-            this.currentAudio = null;
             this.speaking = false;
             this.emitState();
           };
           audio.onerror = () => {
-            URL.revokeObjectURL(url);
-            this.currentAudio = null;
             this.speaking = false;
             this.emitState();
             this.speakBrowserFallback(text);
@@ -441,7 +508,7 @@ export class VoiceEngine {
           return;
         }
       } catch {
-        // Fallback to local OS voice
+        // Fallback to local OS voice if ElevenLabs or autoplay fails
       }
     }
 
@@ -495,9 +562,11 @@ export class VoiceEngine {
 
   stopSpeaking() {
     clearTimeout(this.speakTimer);
-    if (this.currentAudio) {
-      this.currentAudio.pause();
-      this.currentAudio = null;
+    try {
+      this.audioEl.pause();
+      this.audioEl.currentTime = 0;
+    } catch {
+      // Ignore
     }
     if (this.ttsSupported && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
       window.speechSynthesis.cancel();

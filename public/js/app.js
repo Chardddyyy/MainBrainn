@@ -18,6 +18,10 @@ const orb = new VoiceOrb3D($('orb3dContainer'));
 
 // Initialize Always-On Wake-Word + Universal Voice Engine ("Hey", "Hey MainBrain", "MainBrain", "Brain")
 const voice = new VoiceEngine({
+  onLiveTranscript: (text) => {
+    // Write your spoken words live into the text input between Speak and Send!
+    $('cmdInput').value = text;
+  },
   onAudioRecorded: async (audioBase64, mimeType, clipMode, signal) => {
     if (clipMode === 'awake') {
       showPopupCircle('Thinking', [], 'Understanding your voice...');
@@ -30,8 +34,13 @@ const voice = new VoiceEngine({
         return;
       }
 
-      // Woke up or answered! Keep Main Brain awake for 20s for follow-up questions
-      voice.keepAwake(20000);
+      // Show the exact transcribed words in the text field between Speak and Send
+      if (res.transcript) {
+        $('cmdInput').value = res.transcript;
+      }
+
+      // Woke up or answered! Keep Main Brain awake for 22s for follow-up questions
+      voice.keepAwake(22000);
       orb.pulseBurst();
 
       if (res.triggeredAgents?.length) {
@@ -46,12 +55,13 @@ const voice = new VoiceEngine({
         }, 1800);
       } else if (res.reply) {
         showPopupCircle('Main Brain', [], res.reply);
-        schedulePopupHide(4500);
+        schedulePopupHide(5000);
       }
 
       if (res.state) applyState(res.state);
       if (res.reply) voice.speak(res.reply);
     } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) return;
       if (clipMode === 'awake') {
         showPopupCircle('Notice', [], err.message);
         schedulePopupHide(3000);
