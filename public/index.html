@@ -22,6 +22,7 @@
       <a href="#home" class="active" data-page-link="home">Home</a>
       <a href="#team" data-page-link="team">Office</a>
       <a href="#summary" data-page-link="summary">Summary</a>
+      <button type="button" class="nav-alert-btn" id="notifyBtn" title="Enable device notifications">Alerts</button>
     </nav>
   </header>
 
@@ -42,6 +43,20 @@
 
     <!-- Minimal Voice & Command Bar -->
     <div class="voice-dock">
+      <form class="home-approval-card" id="homeApprovalCard" hidden>
+        <div class="oi-head">
+          <div>
+            <span class="oi-role">Awaiting Master's Approval · Real Gmail</span>
+            <h3 id="haTitle">Confirm Email</h3>
+          </div>
+          <button type="button" class="text-btn" id="haCancelBtn">Cancel</button>
+        </div>
+        <input type="email" name="to" class="oi-task-input" required placeholder="Recipient email" />
+        <input type="text" name="subject" class="oi-task-input" required placeholder="Subject" />
+        <textarea name="body" class="oi-task-textarea" rows="2" required placeholder="Message"></textarea>
+        <button type="submit" class="speak-btn oi-send-real-btn">Approve &amp; Send Email</button>
+      </form>
+
       <form class="voice-form" id="cmdForm">
         <button type="button" class="speak-btn" id="micBtn" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

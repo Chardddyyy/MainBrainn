@@ -341,15 +341,20 @@ export class VoiceEngine {
     const resampled = new Float32Array(outLen);
     let peak = 0;
 
-    // Anti-aliased box-filter resampling preserves crisp consonants (s, t, f, k, ch)
+    // Anti-aliased box-filter resampling + 1-pole high-pass filter (removes room rumble/fan hum)
+    let prevIn = 0;
+    let prevOut = 0;
     for (let i = 0; i < outLen; i++) {
       const start = Math.floor(i * ratio);
       const end = Math.min(totalSamples, Math.max(start + 1, Math.floor((i + 1) * ratio)));
       let sum = 0;
       for (let j = start; j < end; j++) sum += merged[j] - mean;
-      const val = sum / (end - start);
-      resampled[i] = val;
-      const abs = Math.abs(val);
+      const raw = sum / (end - start);
+      const hp = 0.96 * (prevOut + raw - prevIn);
+      prevIn = raw;
+      prevOut = hp;
+      resampled[i] = hp;
+      const abs = Math.abs(hp);
       if (abs > peak) peak = abs;
     }
 

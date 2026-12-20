@@ -285,14 +285,15 @@ export class VisualOffice {
   }
 
   /**
-   * Called whenever the user gives an instruction:
-   * Manager + all active bots walk through doors into the Meeting Room to plan & coordinate!
+   * Called whenever the user gives an instruction or sets a meeting:
+   * Boss, AI Manager, and all active bots walk through doors into the Meeting Room
+   * for 30 seconds before returning to their workstations!
    */
-  callTeamMeeting(topic = 'New Instruction') {
+  callTeamMeeting(topic = 'New Instruction', durationMs = 30000) {
     this.meetingTopic = String(topic || 'Team Sync').slice(0, 22);
-    this.meetingUntil = performance.now() + 6500;
-    this.boss.bubble = `Order: ${this.meetingTopic}`;
-    this.manager.bubble = 'Leading Sync';
+    this.meetingUntil = performance.now() + durationMs;
+    this.boss.bubble = `Meeting: ${this.meetingTopic}`;
+    this.manager.bubble = 'Facilitating Sync';
 
     // Boss takes the head of the Meeting Room table; AI Manager stands beside
     this.sendActorTo(this.boss, 'meeting', 332, 120, 0);
@@ -305,7 +306,7 @@ export class VisualOffice {
       if (!actor) return;
       const seat = MEETING_SEATS[idx % MEETING_SEATS.length];
       this.sendActorTo(actor, 'meeting', seat.x, seat.y, seat.facing);
-      this.setAgentBubble(a.id, 'Team Sync', 5500);
+      this.setAgentBubble(a.id, 'In Meeting', durationMs);
     });
   }
 
@@ -387,11 +388,13 @@ export class VisualOffice {
       for (let col = 0; col < 4; col++) this.drawChair(ctx, 64 + col * 44, 104 + row * 38);
     }
 
-    // 2. MEETING ROOM (Highlights subtly during active team huddle!)
+    // 2. MEETING ROOM (Highlights subtly during active 30s team huddle + live countdown!)
     const inMeeting = performance.now() < this.meetingUntil;
     if (inMeeting) {
-      ctx.fillStyle = 'rgba(167, 139, 250, 0.07)';
+      ctx.fillStyle = 'rgba(167, 139, 250, 0.08)';
       ctx.fillRect(288, 20, 364, 192);
+      const secsLeft = Math.max(1, Math.ceil((this.meetingUntil - performance.now()) / 1000));
+      this.drawTag(ctx, 470, 56, `TEAM MEETING · ${secsLeft}s`, '#ec4899');
     }
     ctx.fillStyle = '#090f1d';
     ctx.fillRect(422, 26, 94, 12);

@@ -155,7 +155,7 @@ export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audi
   const agents = getAgents();
   const projects = getProjects();
   const prompt = `Listen carefully to the user's speech (English or Filipino/Taglish accent) and return ONLY valid JSON with two keys:
-{"transcript":"exact verbatim spoken words, properly formatting email addresses like name@gmail.com and names like Main Brain, Gmail, Messenger, TikTok, GTA 6, Facebook Reels, Aprosopo (empty string if silent or background noise only)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
+{"transcript":"exact verbatim spoken words — always format spoken email addresses as valid emails with no spaces (e.g. 'richard belen at gmail dot com' -> 'richardbelen@gmail.com'), and recognize 'Hi AI', 'Hey Brain', 'Main Brain', Gmail, Messenger, TikTok, GTA 6, Facebook Reels, Aprosopo (return empty string if silent or background noise only)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
 Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS). Always address the user respectfully as "Master" (e.g. "How can I help you, Master?", "Right away, Master.", "Certainly, Master."). You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any question directly, respectfully, and concisely.`;
 
   const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
@@ -367,6 +367,14 @@ export async function processCommand(rawText, precomputedAiReply = null) {
     return { reply, triggeredAgents: [...ranCreators, ...ranPosters], action: 'pipeline' };
   }
 
+  // 2.4. Call a 30-second team meeting in the Office
+  if (/\b(set a meeting|call a meeting|team meeting|meet the agents|gather the agents|meeting with (?:the )?agents|huddle)\b/i.test(lower)) {
+    const activeIds = getAgents().filter((a) => a.is_enabled).map((a) => a.id);
+    const reply = `Right away, Master. Gathering all ${activeIds.length} agents in the Meeting Room for a 30-second briefing before they head back to their workstations.`;
+    addLog('Main Brain', reply, 'brain');
+    return { reply, triggeredAgents: activeIds, action: 'meeting', meetingSeconds: 30 };
+  }
+
   // 2.5. Direct email send intent with an email address (works from Home voice/text too!)
   if (
     /\b(email|gmail|send|message|mail)\b/i.test(lower) &&
@@ -375,8 +383,8 @@ export async function processCommand(rawText, precomputedAiReply = null) {
     const draft = await prepareEmailDraft(original);
     if (draft) {
       recordAgentRun('email');
-      const reply = `Right away, Master. Priority Email Manager drafted your real Gmail to ${draft.to} with subject "${draft.subject}". Review it and click Confirm & Send Email.`;
-      addLog('Priority Email Manager', `Drafted real Gmail to ${draft.to} ("${draft.subject}") — awaiting send confirmation.`, 'agent');
+      const reply = `Right away, Master. I prepared your email to ${draft.to} with subject "${draft.subject}". Say "Approve" or click Approve & Send to deliver it.`;
+      addLog('Priority Email Manager', `Drafted real Gmail to ${draft.to} ("${draft.subject}") — awaiting Master's approval.`, 'agent');
       return { reply, triggeredAgents: ['email'], pendingAction: draft, action: 'draft_email' };
     }
   }

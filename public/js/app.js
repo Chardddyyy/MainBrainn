@@ -17,6 +17,111 @@ const SUMMARY_COLORS = {
 
 let appState = null;
 const runningAgents = new Set();
+let pendingHomeEmail = null;
+
+// --- Native Device Notifications (macOS / Windows / Android) ---
+function updateNotifyBtn() {
+  const btn = $('notifyBtn');
+  if (!btn) return;
+  if (!('Notification' in window)) {
+    btn.hidden = true;
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    btn.textContent = 'Alerts On';
+    btn.classList.add('active');
+  } else if (Notification.permission === 'denied') {
+    btn.textContent = 'Alerts Blocked';
+    btn.classList.remove('active');
+  } else {
+    btn.textContent = 'Enable Alerts';
+    btn.classList.remove('active');
+  }
+}
+
+async function enableDeviceNotifications() {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') {
+    updateNotifyBtn();
+    return true;
+  }
+  try {
+    const perm = await Notification.requestPermission();
+    updateNotifyBtn();
+    if (perm === 'granted') {
+      notifyDevice('Main Brain Alerts Enabled', 'Master, you will now receive live device notifications.');
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}
+
+function notifyDevice(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const n = new Notification(title, {
+      body: String(body || '').slice(0, 180),
+      tag: 'main-brain-alert'
+    });
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+  } catch {
+    // Ignore on restricted contexts
+  }
+}
+
+function showHomeApprovalCard(draft) {
+  const card = $('homeApprovalCard');
+  if (!card || !draft) return;
+  pendingHomeEmail = draft;
+  card.elements.to.value = draft.to || '';
+  card.elements.subject.value = draft.subject || '';
+  card.elements.body.value = draft.body || '';
+  card.hidden = false;
+  notifyDevice('Approval Needed · Real Gmail', `Ready to send email to ${draft.to}: "${draft.subject}"`);
+}
+
+function hideHomeApprovalCard() {
+  pendingHomeEmail = null;
+  const card = $('homeApprovalCard');
+  if (card) card.hidden = true;
+}
+
+async function approveAndSendHomeEmail() {
+  const card = $('homeApprovalCard');
+  if (!card || card.hidden) return;
+  const btn = card.querySelector('button[type="submit"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+  }
+  try {
+    const to = card.elements.to.value.trim();
+    const subject = card.elements.subject.value.trim();
+    const body = card.elements.body.value.trim();
+    const res = await api.sendRealEmail({ to, subject, body });
+    hideHomeApprovalCard();
+    applyState(res.state);
+    office.setAgentBubble('email', 'Email Sent!', 7000);
+    office.setBossBubble('Email Delivered!');
+    showPopupCircle('Email Sent', ['Email Priority'], res.reply);
+    schedulePopupHide(4000);
+    notifyDevice('Main Brain · Email Sent', `Delivered to ${to}: "${subject}"`);
+    voice.speak(res.reply);
+  } catch (err) {
+    showPopupCircle('Notice', [], err.message || 'Could not send email.');
+    schedulePopupHide(3500);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Approve & Send Email';
+    }
+  }
+}
 let voiceState = 'idle';
 let popupHideTimer = null;
 
@@ -44,13 +149,32 @@ const voice = new VoiceEngine({
 
       if (res.transcript) {
         $('cmdInput').value = res.transcript;
-        office.callTeamMeeting(res.transcript);
+
+        // Voice approval / cancellation when a Gmail draft is awaiting Master's confirmation!
+        if (pendingHomeEmail && /\b(yes|yeah|yep|approve|approved|send|send it|confirm|go ahead|do it)\b/i.test(res.transcript)) {
+          await approveAndSendHomeEmail();
+          return;
+        }
+        if (pendingHomeEmail && /\b(no|cancel|stop|never mind|abort|discard)\b/i.test(res.transcript)) {
+          hideHomeApprovalCard();
+          showPopupCircle('Cancelled', [], 'Understood, Master. Email draft cancelled.');
+          schedulePopupHide(2800);
+          voice.speak('Understood, Master. Email draft cancelled.');
+          return;
+        }
+
+        office.callTeamMeeting(res.transcript, 30000);
       }
 
       voice.keepAwake(10000);
       orb.pulseBurst();
 
-      if (res.triggeredAgents?.length) {
+      if (res.action === 'meeting') {
+        office.callTeamMeeting('Team Meeting', (res.meetingSeconds || 30) * 1000);
+        showPopupCircle('Team Meeting', ['Boss', 'AI Manager'], res.reply);
+        notifyDevice('Main Brain · Team Meeting (30s)', 'All agents are meeting in the Meeting Room for 30 seconds before returning to work.');
+        schedulePopupHide(4500);
+      } else if (res.triggeredAgents?.length) {
         res.triggeredAgents.forEach((id) => {
           runningAgents.add(id);
           office.setAgentBubble(id, 'Working...', 99999);
@@ -74,6 +198,9 @@ const voice = new VoiceEngine({
       }
 
       if (res.state) applyState(res.state);
+      if (res.pendingAction?.type === 'send_email') {
+        showHomeApprovalCard(res.pendingAction);
+      }
       if (res.reply) voice.speak(res.reply);
     } catch (err) {
       if (err?.name === 'AbortError' || signal?.aborted) return;
@@ -451,13 +578,32 @@ function applyState(state) {
 async function handleCommand(text) {
   const clean = String(text || '').trim();
   if (!clean) return;
+
+  // Voice or text approval while an email draft is awaiting Master's confirmation!
+  if (pendingHomeEmail && /^(yes|yeah|yep|approve|approved|send|send it|confirm|go ahead|do it|ok|okay)\b/i.test(clean)) {
+    await approveAndSendHomeEmail();
+    return;
+  }
+  if (pendingHomeEmail && /^(no|cancel|stop|never mind|abort|discard)\b/i.test(clean)) {
+    hideHomeApprovalCard();
+    showPopupCircle('Cancelled', [], 'Understood, Master. Email draft cancelled.');
+    schedulePopupHide(2800);
+    voice.speak('Understood, Master. Email draft cancelled.');
+    return;
+  }
+
   orb.pulseBurst();
-  office.callTeamMeeting(clean);
+  office.callTeamMeeting(clean, 30000);
   showPopupCircle('Thinking', [], clean);
 
   try {
     const res = await api.sendCommand(clean);
-    if (res.triggeredAgents?.length) {
+    if (res.action === 'meeting') {
+      office.callTeamMeeting('Team Meeting', (res.meetingSeconds || 30) * 1000);
+      showPopupCircle('Team Meeting', ['Boss', 'AI Manager'], res.reply);
+      notifyDevice('Main Brain · Team Meeting (30s)', 'All agents are meeting in the Meeting Room for 30 seconds before returning to work.');
+      schedulePopupHide(4500);
+    } else if (res.triggeredAgents?.length) {
       res.triggeredAgents.forEach((id) => {
         runningAgents.add(id);
         office.setAgentBubble(id, 'Working...', 99999);
@@ -482,8 +628,7 @@ async function handleCommand(text) {
 
     applyState(res.state);
     if (res.pendingAction?.type === 'send_email') {
-      navigateTo('team');
-      openOfficeInspector('email', res.pendingAction);
+      showHomeApprovalCard(res.pendingAction);
     }
     voice.speak(res.reply);
   } catch (err) {
@@ -553,6 +698,13 @@ $('officeZoomBtn')?.addEventListener('click', () => {
   if (!frame) return;
   const zoomed = frame.classList.toggle('zoomed');
   $('officeZoomBtn').textContent = zoomed ? 'Fit Screen' : 'Zoom & Pan';
+});
+
+$('notifyBtn')?.addEventListener('click', () => enableDeviceNotifications());
+$('haCancelBtn')?.addEventListener('click', () => hideHomeApprovalCard());
+$('homeApprovalCard')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  approveAndSendHomeEmail();
 });
 
 $('oiClose')?.addEventListener('click', () => {
@@ -665,6 +817,7 @@ window.addEventListener('hashchange', () => {
 });
 
 async function boot() {
+  updateNotifyBtn();
   const initial = window.location.hash.replace('#', '') || 'home';
   navigateTo(initial, false);
   try {
