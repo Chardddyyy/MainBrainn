@@ -74,6 +74,19 @@
       </div>
       <div class="office-frame office-frame-static" id="officeFrame">
         <canvas id="officeCanvas" aria-label="Realistic Top-Down AI Office Floor Plan"></canvas>
+        <!-- Floating Detail Panel when clicking Boss, Manager, or any Agent in the Office -->
+        <aside class="office-inspector" id="officeInspector" hidden>
+          <div class="oi-head">
+            <div>
+              <span class="oi-role" id="oiRole">ROLE</span>
+              <h3 id="oiName">Name</h3>
+            </div>
+            <button type="button" class="text-btn" id="oiClose" aria-label="Close">Close</button>
+          </div>
+          <p class="oi-headline" id="oiHeadline"></p>
+          <ul class="summary-items" id="oiDetails"></ul>
+          <div class="oi-actions" id="oiActions"></div>
+        </aside>
       </div>
       <!-- Mobile-friendly live status strip so you can clearly read every agent on small screens -->
       <div class="office-mobile-feed" id="officeMobileFeed" aria-label="Live office activity"></div>

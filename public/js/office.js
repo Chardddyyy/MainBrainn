@@ -236,10 +236,13 @@ export class VisualOffice {
   }
 
   hitTest(mx, my) {
+    if (Math.hypot(mx - this.boss.x, my - this.boss.y) <= 24) return 'boss';
+    if (Math.hypot(mx - this.manager.x, my - this.manager.y) <= 24) return 'manager';
+    if (Math.hypot(mx - this.janitor.x, my - this.janitor.y) <= 22) return 'janitor';
     for (const a of this.agents) {
       const actor = this.actors.get(a.id);
       if (!actor) continue;
-      if (Math.hypot(mx - actor.x, my - actor.y) <= 22) return a.id;
+      if (Math.hypot(mx - actor.x, my - actor.y) <= 24) return a.id;
     }
     return null;
   }

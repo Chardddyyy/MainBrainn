@@ -23,9 +23,9 @@ let popupHideTimer = null;
 // Initialize Global 3D Pink Particle Background + Compact Home Voice Orb
 const orb = new VoiceOrb3D($('orb3dContainer'));
 
-// Initialize Realistic Visual AI Office on Office Page
+// Initialize Realistic Visual AI Office on Office Page (click Boss, Manager, Janitor, or any Agent to inspect!)
 const office = new VisualOffice($('officeCanvas'), {
-  onSelectAgent: (agentId) => handleRunAgent(agentId)
+  onSelectAgent: (entityId) => openOfficeInspector(entityId)
 });
 
 // Initialize Always-On Wake-Word + Universal Voice Engine ("MainBrain", "Hey Brain", "Hi Brain")
@@ -165,31 +165,126 @@ function renderSummaries() {
   $('summaryList').innerHTML = list
     .map((item) => {
       const connected = item.status === 'connected';
-      const color = SUMMARY_COLORS[item.id] || '#a78bfa';
       const bullets = (item.details || []).map((line) => `<li>${esc(line)}</li>`).join('');
       const isFb = item.id.startsWith('fb_') || item.id === 'messenger';
 
       return `
-        <article class="summary-card" style="--accent:${color}">
+        <article class="summary-card">
           <div class="summary-head">
-            <span class="summary-platform">
-              <span class="row-dot" style="--c:${color}"></span>
-              ${esc(item.platform)}
-            </span>
+            <span class="summary-platform">${esc(item.platform)}</span>
             <span class="summary-status${connected ? ' connected' : ''}">
-              ${connected ? 'Connected' : 'Needs auth'}
+              ${connected ? 'Connected' : 'Limited by Meta API'}
             </span>
           </div>
           <p class="summary-headline">${esc(item.headline)}</p>
           ${bullets ? `<ul class="summary-items">${bullets}</ul>` : ''}
           ${
             !connected && isFb
-              ? `<div class="summary-foot"><a class="summary-auth-link" href="https://mcp.zapier.com/" target="_blank" rel="noopener noreferrer">Authorize in Zapier</a></div>`
+              ? `<div class="summary-foot"><a class="summary-auth-link" href="https://mcp.zapier.com/" target="_blank" rel="noopener noreferrer">Manage in Zapier</a></div>`
               : ''
           }
         </article>`;
     })
     .join('');
+}
+
+function getSummaryById(id) {
+  return (appState?.summaries || []).find((s) => s.id === id) || null;
+}
+
+/**
+ * Opens the Office Inspector popover with rich live summaries & status
+ * when clicking Boss, AI Manager, Janitor, or any of the 10 specialists.
+ */
+function openOfficeInspector(entityId) {
+  const panel = $('officeInspector');
+  if (!panel || !appState) return;
+
+  const setPanel = ({ role, name, headline, details = [], runId = null }) => {
+    $('oiRole').textContent = role;
+    $('oiName').textContent = name;
+    $('oiHeadline').textContent = headline;
+    $('oiDetails').innerHTML = details.map((d) => `<li>${esc(d)}</li>`).join('');
+    $('oiActions').innerHTML = runId
+      ? `<button type="button" class="send-btn" data-office-run-now="${esc(runId)}">Run Task Now</button>`
+      : '';
+    panel.hidden = false;
+  };
+
+  if (entityId === 'boss') {
+    const activeCount = appState.stats?.activeAgents ?? 10;
+    const summaries = (appState.summaries || []).filter((s) => s.status === 'connected');
+    return setPanel({
+      role: 'Executive Overview',
+      name: 'Boss',
+      headline: `${activeCount} AI specialists active across the office. ${summaries.length} platforms synced.`,
+      details: summaries.map((s) => `${s.platform}: ${s.headline}`)
+    });
+  }
+
+  if (entityId === 'manager') {
+    const working = [...runningAgents].map((id) => getAgent(id)?.short_name || id);
+    return setPanel({
+      role: 'Operations Director',
+      name: 'AI Manager',
+      headline: working.length
+        ? `Currently overseeing ${working.join(', ')}.`
+        : 'All departments running smoothly. Ready to call a Meeting Room sync on your next order.',
+      details: [
+        'Enforces creator-before-poster workflow (TikTok, FB Reels & Discord wait for creators).',
+        'Coordinates team briefings in the Meeting Room whenever you speak an instruction.'
+      ]
+    });
+  }
+
+  if (entityId === 'janitor') {
+    return setPanel({
+      role: 'Facility Maintenance',
+      name: 'Office Janitor',
+      headline: 'Keeping the corridors, Gaming Room, Watching Room, and Dining & Pantry spotless.',
+      details: ['Patrols all rooms through doors cleanly.', 'Maintains peak office morale for idle bots.']
+    });
+  }
+
+  const agent = getAgent(entityId);
+  if (!agent) return;
+
+  const actor = office.actors?.get(agent.id);
+  const statusNow = runningAgents.has(agent.id)
+    ? 'Working'
+    : !agent.is_enabled
+      ? 'Offline'
+      : actor?.activity || 'At Workstation';
+
+  // Map specific agents directly to their real live platform summaries!
+  const summaryMap = {
+    email: 'gmail',
+    gcal: 'gcalendar',
+    messenger: 'messenger',
+    fbreels: 'fb_page',
+    fbpage: 'fb_page'
+  };
+  const linkedSummary = summaryMap[agent.id] ? getSummaryById(summaryMap[agent.id]) : null;
+
+  const details = [];
+  if (linkedSummary) {
+    details.push(`Live ${linkedSummary.platform}: ${linkedSummary.headline}`);
+    (linkedSummary.details || []).slice(0, 3).forEach((d) => details.push(d));
+  } else {
+    details.push(agent.job);
+    details.push(`Latest output: ${agent.sample_result}`);
+    if (agent.waiting_for_creators) {
+      details.push('Status: Waiting for video creator (2D Story Anim, Affiliate Video, or GTA6 Clipper) to finish first.');
+    }
+  }
+
+  setPanel({
+    role: `${agent.group_name} · ${statusNow}`,
+    name: agent.name,
+    headline: linkedSummary ? linkedSummary.headline : agent.job,
+    details,
+    runId: agent.is_enabled ? agent.id : null
+  });
 }
 
 function renderMobileOfficeFeed() {
@@ -331,9 +426,19 @@ $('officeZoomBtn')?.addEventListener('click', () => {
   $('officeZoomBtn').textContent = zoomed ? 'Fit Screen' : 'Zoom & Pan';
 });
 
+$('oiClose')?.addEventListener('click', () => {
+  if ($('officeInspector')) $('officeInspector').hidden = true;
+});
+
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-office-tap]');
-  if (btn) handleRunAgent(btn.dataset.officeTap);
+  if (btn) openOfficeInspector(btn.dataset.officeTap);
+
+  const runBtn = e.target.closest('[data-office-run-now]');
+  if (runBtn) {
+    if ($('officeInspector')) $('officeInspector').hidden = true;
+    handleRunAgent(runBtn.dataset.officeRunNow);
+  }
 });
 
 // Keep mobile live status feed synced every 2.5s while on Office page
