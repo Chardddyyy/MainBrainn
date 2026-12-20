@@ -367,6 +367,20 @@ export async function processCommand(rawText, precomputedAiReply = null) {
     return { reply, triggeredAgents: [...ranCreators, ...ranPosters], action: 'pipeline' };
   }
 
+  // 2.5. Direct email send intent with an email address (works from Home voice/text too!)
+  if (
+    /\b(email|gmail|send|message|mail)\b/i.test(lower) &&
+    /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(original)
+  ) {
+    const draft = await prepareEmailDraft(original);
+    if (draft) {
+      recordAgentRun('email');
+      const reply = `Right away, Master. Priority Email Manager drafted your real Gmail to ${draft.to} with subject "${draft.subject}". Review it and click Confirm & Send Email.`;
+      addLog('Priority Email Manager', `Drafted real Gmail to ${draft.to} ("${draft.subject}") — awaiting send confirmation.`, 'agent');
+      return { reply, triggeredAgents: ['email'], pendingAction: draft, action: 'draft_email' };
+    }
+  }
+
   // 3. Project progress query
   if (/(my progress|project progress|my projects|how are my projects|update me)/i.test(lower)) {
     const projects = getProjects();
@@ -521,13 +535,80 @@ export async function processCommand(rawText, precomputedAiReply = null) {
 }
 
 /**
+ * Parses a natural-language email instruction into { to, subject, body } for real Gmail sending.
+ */
+export async function prepareEmailDraft(task) {
+  const cleanTask = String(task || '').trim();
+  const emailMatch = cleanTask.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  if (!emailMatch) return null;
+  const fallbackTo = emailMatch[0];
+
+  const apiKey = process.env.GEMINI_API_KEY || getSetting('gemini_api_key', '');
+  if (apiKey) {
+    try {
+      const prompt = `Extract a ready-to-send email from Master's request: "${cleanTask}".
+Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject","body":"polite concise email body signed off appropriately"}`;
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 250, responseMimeType: 'application/json' }
+          })
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.to && parsed.subject && parsed.body) {
+            return {
+              type: 'send_email',
+              to: String(parsed.to).trim(),
+              subject: String(parsed.subject).trim(),
+              body: String(parsed.body).trim()
+            };
+          }
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return {
+    type: 'send_email',
+    to: fallbackTo,
+    subject: 'Message from Richard',
+    body: cleanTask.replace(fallbackTo, '').replace(/^(send\s+(an?\s+)?(email|message)\s+to\s*)/i, '').trim() || 'Hello, reaching out to connect with you.'
+  };
+}
+
+/**
  * Generates a tailored execution plan/draft when Master assigns a custom task to a specific agent.
  */
 export async function executeAgentTask(agent, task) {
   const cleanTask = String(task || '').trim();
-  if (!cleanTask) return agent.sample_result;
+  if (!cleanTask) return { reply: agent.sample_result, pendingAction: null };
 
-  const prompt = `You are "${agent.name}" (${agent.job}), one of Master's AI office specialists. Master just assigned you this specific task: "${cleanTask}". Reply directly to Master in 1 to 3 concise sentences confirming what you prepared or drafted (for example, if asked to email someone, confirm the recipient and draft subject/message ready for Master's send approval). No markdown symbols.`;
+  // If this is an email-sending task with a recipient address, prepare a real Gmail send draft!
+  if (agent.id === 'email' && /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(cleanTask)) {
+    const draft = await prepareEmailDraft(cleanTask);
+    if (draft) {
+      return {
+        reply: `Right away, Master. I drafted your real Gmail to ${draft.to} with subject "${draft.subject}". Review it below and click Confirm & Send Email.`,
+        pendingAction: draft
+      };
+    }
+  }
+
+  const prompt = `You are "${agent.name}" (${agent.job}), one of Master's AI office specialists. Master just assigned you this specific task: "${cleanTask}". Reply directly to Master in 1 to 3 concise sentences confirming what you prepared or drafted. No markdown symbols.`;
   const aiOut = await askGemini(prompt);
-  return aiOut || `Master, ${agent.name} has prepared your task: "${cleanTask}" and queued it for your review.`;
+  return {
+    reply: aiOut || `Master, ${agent.name} has prepared your task: "${cleanTask}" and queued it for your review.`,
+    pendingAction: null
+  };
 }

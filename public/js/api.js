@@ -28,6 +28,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(task ? { task } : {})
     }),
+  sendRealEmail: ({ to, subject, body }) =>
+    request('/api/actions/send-email', {
+      method: 'POST',
+      body: JSON.stringify({ to, subject, body })
+    }),
   addQueueItem: (title, platforms = ['Facebook Reels']) =>
     request('/api/queue', { method: 'POST', body: JSON.stringify({ title, platforms }) }),
   updateQueueItem: (id, patch) =>

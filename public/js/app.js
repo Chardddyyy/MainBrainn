@@ -209,24 +209,37 @@ function getSummaryById(id) {
  * and next-planned office duties when clicking Boss, AI Manager, Janitor, Coffee Rover,
  * or any of the 10 specialists.
  */
-function openOfficeInspector(entityId) {
+function openOfficeInspector(entityId, pendingAction = null) {
   const panel = $('officeInspector');
   if (!panel || !appState) return;
 
-  const setPanel = ({ role, name, headline, details = [], runId = null, taskPlaceholder = '', extraActionHtml = '' }) => {
+  const setPanel = ({ role, name, headline, details = [], runId = null, taskPlaceholder = '', extraActionHtml = '', pendingAction = null }) => {
     $('oiRole').textContent = role;
     $('oiName').textContent = name;
     $('oiHeadline').textContent = headline;
     $('oiDetails').innerHTML = renderNotifItems(details);
-    $('oiActions').innerHTML = runId
-      ? `
+    const confirmEmailHtml =
+      pendingAction?.type === 'send_email'
+        ? `
+        <form class="oi-confirm-box" id="oiConfirmEmailForm">
+          <div class="oi-confirm-title">Ready to Send Real Gmail</div>
+          <input type="email" name="to" class="oi-task-input" value="${esc(pendingAction.to)}" required placeholder="Recipient email" />
+          <input type="text" name="subject" class="oi-task-input" value="${esc(pendingAction.subject)}" required placeholder="Subject" />
+          <textarea name="body" class="oi-task-textarea" rows="3" required placeholder="Message">${esc(pendingAction.body)}</textarea>
+          <button type="submit" class="speak-btn oi-send-real-btn">Confirm & Send Email</button>
+        </form>`
+        : '';
+    $('oiActions').innerHTML =
+      confirmEmailHtml +
+      (runId
+        ? `
         <form class="oi-task-form" data-office-task-form="${esc(runId)}">
           <input type="text" class="oi-task-input" name="task" autocomplete="off" placeholder="${esc(taskPlaceholder || `Give ${name} a task...`)}" />
           <button type="submit" class="send-btn">Assign</button>
         </form>
         <button type="button" class="text-btn accent" data-office-run-now="${esc(runId)}">Quick Run Default</button>
       `
-      : extraActionHtml;
+        : extraActionHtml);
     panel.hidden = false;
   };
 
@@ -421,7 +434,8 @@ function openOfficeInspector(entityId) {
     headline: linkedSummary ? linkedSummary.headline : agent.job,
     details,
     runId: agent.is_enabled ? agent.id : null,
-    taskPlaceholder: taskHints[agent.id] || `Give ${agent.short_name} a task...`
+    taskPlaceholder: taskHints[agent.id] || `Give ${agent.short_name} a task...`,
+    pendingAction
   });
 }
 
@@ -467,6 +481,10 @@ async function handleCommand(text) {
     }
 
     applyState(res.state);
+    if (res.pendingAction?.type === 'send_email') {
+      navigateTo('team');
+      openOfficeInspector('email', res.pendingAction);
+    }
     voice.speak(res.reply);
   } catch (err) {
     showPopupCircle('Notice', [], err.message);
@@ -496,9 +514,9 @@ async function handleRunAgent(agentId, customTask = '') {
       office.setAgentBubble(agentId, (res.reply || res.agent.sample_result).slice(0, 22), 7500);
       office.setBossBubble(`${res.agent.short_name} finished!`);
       applyState(res.state);
-      // Re-open the inspector with the fresh custom task result if user is on Office page
-      if (customTask && !document.querySelector('#page-team')?.hidden) {
-        openOfficeInspector(agentId);
+      // Re-open the inspector with the fresh custom task result & confirm box if user is on Office page
+      if ((customTask || res.pendingAction) && !document.querySelector('#page-team')?.hidden) {
+        openOfficeInspector(agentId, res.pendingAction || null);
       }
       voice.speak(res.reply);
     }, 900);
@@ -541,7 +559,36 @@ $('oiClose')?.addEventListener('click', () => {
   if ($('officeInspector')) $('officeInspector').hidden = true;
 });
 
-document.addEventListener('submit', (e) => {
+document.addEventListener('submit', async (e) => {
+  const emailForm = e.target.closest('#oiConfirmEmailForm');
+  if (emailForm) {
+    e.preventDefault();
+    const btn = emailForm.querySelector('button[type="submit"]');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+    }
+    try {
+      const res = await api.sendRealEmail({
+        to: emailForm.elements.to.value.trim(),
+        subject: emailForm.elements.subject.value.trim(),
+        body: emailForm.elements.body.value.trim()
+      });
+      applyState(res.state);
+      office.setAgentBubble('email', 'Email Sent!', 7000);
+      office.setBossBubble('Email Delivered!');
+      openOfficeInspector('email');
+      voice.speak(res.reply);
+    } catch (err) {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Confirm & Send Email';
+      }
+      alert(err.message || 'Failed to send email.');
+    }
+    return;
+  }
+
   const form = e.target.closest('[data-office-task-form]');
   if (!form) return;
   e.preventDefault();

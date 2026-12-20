@@ -1,7 +1,11 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+
+const execFileAsync = promisify(execFile);
 
 // Load .env into process.env before importing modules that read ELEVENLABS_API_KEY
 if (!process.env.ELEVENLABS_API_KEY && typeof process.loadEnvFile === 'function') {
@@ -257,15 +261,51 @@ const server = http.createServer(async (req, res) => {
         addLog('You', `Assigned ${existing.short_name}: "${customTask}"`, 'user');
       }
       const { agent, createdDraft } = recordAgentRun(id);
-      const outcome = customTask ? await executeAgentTask(agent, customTask) : agent.sample_result;
-      addLog(agent.name, outcome, 'agent');
+      const execResult = customTask
+        ? await executeAgentTask(agent, customTask)
+        : { reply: agent.sample_result, pendingAction: null };
+      addLog(agent.name, execResult.reply, 'agent');
       return sendJson(res, 200, {
         agent,
         createdDraft,
         task: customTask || null,
-        reply: customTask ? outcome : `${agent.name} completed its task. ${outcome}`,
+        pendingAction: execResult.pendingAction || null,
+        reply: customTask ? execResult.reply : `${agent.name} completed its task. ${execResult.reply}`,
         state: getFullState()
       });
+    }
+
+    // --- Real Gmail Send Action (requires explicit user confirmation click in UI) ---
+    if (pathname === '/api/actions/send-email' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const to = String(body.to || '').trim();
+      const subject = String(body.subject || '').trim();
+      const message = String(body.body || '').trim();
+
+      if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(to)) {
+        return sendJson(res, 400, { error: 'Please enter a valid recipient email address.' });
+      }
+      if (!subject || !message) {
+        return sendJson(res, 400, { error: 'Subject and message body are required.' });
+      }
+
+      try {
+        await execFileAsync('gmail', ['mutate', 'send', '--to', to, '--subject', subject, '--body', message], {
+          timeout: 20000
+        });
+        const confirmMsg = `Sent real Gmail to ${to} ("${subject}").`;
+        addLog('Priority Email Manager', confirmMsg, 'agent');
+        incrementTotalRuns(1);
+        return sendJson(res, 200, {
+          sent: true,
+          reply: `Done, Master. Your email to ${to} has been sent via Gmail.`,
+          state: getFullState()
+        });
+      } catch (err) {
+        return sendJson(res, 502, {
+          error: 'Could not send via Gmail CLI right now. Please check Gmail login status.'
+        });
+      }
     }
 
     if (pathname === '/api/queue' && method === 'POST') {
