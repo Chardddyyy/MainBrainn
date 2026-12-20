@@ -20,7 +20,7 @@ const ROOMS = {
     doorIn: { x: 470, y: 196 }, doorOut: { x: 470, y: 232 }, hub: 'upper'
   },
   executive: {
-    x: 706, y: 18, w: 274, h: 196, label: 'MANAGER SUITE', floor: '#20232d', accent: '#a78bfa',
+    x: 706, y: 18, w: 274, h: 196, label: 'BOSS SUITE', floor: '#20232d', accent: '#fbbf24',
     doorSide: 'bottom', doorPos: 842, doorW: 38,
     doorIn: { x: 842, y: 196 }, doorOut: { x: 842, y: 232 }, hub: 'upper'
   },
@@ -151,11 +151,18 @@ export class VisualOffice {
 
     this.actors = new Map();
 
-    // Living Support Staff: Manager, Janitor, and Autonomous Coffee Rover
-    this.manager = {
-      name: 'Manager',
+    // Living Leadership & Support Staff: Boss, AI Manager, Janitor, and Coffee Rover
+    this.boss = {
+      name: 'Boss',
       x: 842, y: 68, room: 'executive', targetRoom: 'executive',
       path: [], facing: Math.PI / 2, finalFacing: Math.PI / 2,
+      nextPatrol: performance.now() + 14000, bubble: 'In Command'
+    };
+
+    this.manager = {
+      name: 'AI Manager',
+      x: 816, y: 148, room: 'executive', targetRoom: 'executive',
+      path: [], facing: -Math.PI / 2, finalFacing: -Math.PI / 2,
       nextPatrol: performance.now() + 8000, bubble: 'Overseeing Ops'
     };
 
@@ -245,10 +252,12 @@ export class VisualOffice {
   callTeamMeeting(topic = 'New Instruction') {
     this.meetingTopic = String(topic || 'Team Sync').slice(0, 22);
     this.meetingUntil = performance.now() + 6500;
-    this.manager.bubble = `Sync: ${this.meetingTopic}`;
+    this.boss.bubble = `Order: ${this.meetingTopic}`;
+    this.manager.bubble = 'Leading Sync';
 
-    // Send Manager to the head of the Meeting Room table
-    this.sendActorTo(this.manager, 'meeting', 340, 120, 0);
+    // Boss takes the head of the Meeting Room table; AI Manager stands beside
+    this.sendActorTo(this.boss, 'meeting', 332, 120, 0);
+    this.sendActorTo(this.manager, 'meeting', 606, 120, Math.PI);
 
     // Send all active bots to the 10 conference seats around the Meeting Room table
     this.agents.forEach((a, idx) => {
@@ -861,11 +870,24 @@ export class VisualOffice {
     const ctx = this.ctx;
     const inMeeting = now < this.meetingUntil;
 
+    // 0. Update Boss (primarily in Boss Suite, occasionally checks Command Center)
+    if (!this.stepPath(this.boss, inMeeting ? 2.4 : 0.95) && !inMeeting && now > this.boss.nextPatrol) {
+      const bSpots = [
+        { room: 'executive', x: 842, y: 68, f: Math.PI / 2, b: 'In Command' },
+        { room: 'executive', x: 842, y: 68, f: Math.PI / 2, b: 'Reviewing Plans' },
+        { room: 'command', x: 800, y: 342, f: -Math.PI / 2, b: 'Inspecting Ops' }
+      ];
+      const bp = bSpots[Math.floor(Math.random() * bSpots.length)];
+      this.sendActorTo(this.boss, bp.room, bp.x, bp.y, bp.f);
+      this.boss.bubble = bp.b;
+      this.boss.nextPatrol = now + 15000;
+    }
+
     // 1. Update Manager
     if (!this.stepPath(this.manager, inMeeting ? 2.4 : 1.0) && !inMeeting && now > this.manager.nextPatrol) {
       const spots = [
-        { room: 'executive', x: 842, y: 68, f: Math.PI / 2, b: 'Overseeing Ops' },
-        { room: 'command', x: 790, y: 342, f: -Math.PI / 2, b: 'Checking Telemetry' },
+        { room: 'executive', x: 816, y: 148, f: -Math.PI / 2, b: 'Briefing Boss' },
+        { room: 'command', x: 752, y: 342, f: -Math.PI / 2, b: 'Checking Telemetry' },
         { room: 'workstation', x: 274, y: 356, f: -Math.PI / 2, b: 'Reviewing Studio' }
       ];
       const pick = spots[Math.floor(Math.random() * spots.length)];
@@ -940,8 +962,29 @@ export class VisualOffice {
     this.drawFloorPlan(ctx, t);
     this.drawCoffeeRover(ctx, t);
 
-    // Draw Manager, Janitor, and all 10 Specialists sorted by Y
+    // Draw Boss, Manager, Janitor, and all 10 Specialists sorted by Y
     const drawList = [];
+
+    drawList.push({
+      y: this.boss.y,
+      fn: () =>
+        this.drawPerson(
+          ctx,
+          {
+            x: this.boss.x,
+            y: this.boss.y,
+            facing: this.boss.facing,
+            walking: this.boss.path.length > 0,
+            phase: 0,
+            look: { hair: '#111827', skin: '#efc6a6', jacket: '#18181b', accent: '#fbbf24' },
+            label: 'Boss',
+            tagText: this.boss.bubble,
+            tagColor: '#fbbf24',
+            isHighlight: true
+          },
+          t
+        )
+    });
 
     drawList.push({
       y: this.manager.y,
