@@ -491,6 +491,17 @@ function openOfficeInspector(entityId, pendingAction = null) {
     (linkedSummary.details || []).forEach((d) => details.push(d));
   }
 
+  // Show produced drafts/storyboards created by this agent (e.g., 2D Animator, Affiliate Video, GTA 6 Clipper)
+  const createdDrafts = (appState.queue || []).filter((q) => q.created_by === agent.id);
+  for (const draft of createdDrafts.slice(0, 4)) {
+    const platList = Array.isArray(draft.platforms) && draft.platforms.length ? ` · For: ${draft.platforms.join(', ')}` : '';
+    details.push({
+      who: 'Produced Draft',
+      time: String(draft.status || 'draft').toUpperCase(),
+      text: `${draft.title}${platList}`
+    });
+  }
+
   // Always show what this agent is doing RIGHT NOW and what they will do NEXT in the office
   const breakNotes = {
     Gaming: `Playing a quick match in ${roomNow} while waiting for the next assignment.`,

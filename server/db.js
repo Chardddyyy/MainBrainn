@@ -302,18 +302,18 @@ function seedOrUpgradeRoster() {
     setSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh');
   }
 
-  // Keep specific role-accurate short names synchronized on existing DBs
+  // Keep clear, plain-English agent names synchronized on existing DBs
   const specificShortNames = {
-    anim2d: '2D Story Anim',
+    anim2d: '2D Animator',
     affil: 'Affiliate Video',
-    gta6: 'GTA6 Clipper',
+    gta6: 'GTA 6 Clipper',
     tiktok: 'TikTok Poster',
-    fbreels: 'FB Reels Poster',
+    fbreels: 'Facebook Reels',
     discord: 'Discord Poster',
-    fbpage: 'IT Portfolio',
-    email: 'Email Priority',
-    gcal: 'Google Cal',
-    messenger: 'Messenger AI'
+    fbpage: 'Facebook Page',
+    email: 'Gmail Manager',
+    gcal: 'Google Calendar',
+    messenger: 'Messenger'
   };
   const updName = db.prepare('UPDATE agents SET short_name = ? WHERE id = ?');
   for (const [id, sn] of Object.entries(specificShortNames)) {
