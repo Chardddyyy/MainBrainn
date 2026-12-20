@@ -156,7 +156,7 @@ export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audi
   const projects = getProjects();
   const prompt = `Listen to the user's audio and return ONLY valid JSON with two keys:
 {"transcript":"exact spoken words (empty string if silent/noise)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
-Context: You are Main Brain, a fast movie-like AI assistant managing 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any general question directly and concisely.`;
+Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS). Always address the user respectfully as "Master" (e.g. "How can I help you, Master?", "Right away, Master.", "Certainly, Master."). You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any question directly, respectfully, and concisely.`;
 
   const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
   for (const model of models) {
@@ -214,7 +214,7 @@ async function askGemini(userQuestion) {
 
   const agents = getAgents();
   const projects = getProjects();
-  const systemContext = `You are Main Brain, a sharp, natural, concise AI assistant speaking out loud to your user (like JARVIS). Keep answers clear, direct, and conversational (1 to 3 short sentences, no markdown formatting or bullet symbols since your answer is spoken aloud). You manage 10 AI agents (${agents.map((a) => a.name).join(', ')}) and ${projects.length} projects.`;
+  const systemContext = `You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS) speaking out loud. Always address the user respectfully as "Master" (e.g. "How can I help you, Master?", "Right away, Master.", "Certainly, Master."). Keep answers clear, direct, and conversational (1 to 3 short sentences, no markdown formatting or bullet symbols since your answer is spoken aloud). You manage 10 AI agents (${agents.map((a) => a.name).join(', ')}) and ${projects.length} projects.`;
 
   const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
   for (const model of models) {
@@ -294,34 +294,34 @@ async function askLiveKnowledge(question) {
 function builtInConversationalAnswer(lower, original) {
   if (/(what time|current time|time is it)/i.test(lower)) {
     const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    return `It is ${t} right now.`;
+    return `It is ${t} right now, Master.`;
   }
   if (/(what day|today'?s date|what is the date)/i.test(lower)) {
     const d = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    return `Today is ${d}.`;
+    return `Today is ${d}, Master.`;
   }
   if (/(thank you|thanks|appreciate)/i.test(lower)) {
-    return 'You are welcome. Let me know what you need next.';
+    return 'My pleasure, Master. How else can I assist you?';
   }
   if (/(who are you|what are you|your name)/i.test(lower)) {
-    return 'I am Main Brain, your personal AI assistant. I manage your 10 automation agents, track your projects, and answer your questions.';
+    return 'I am Main Brain, your personal AI assistant, Master. I command your 10 agents, manage your office, and answer any question you have.';
   }
   if (/(what can you do|help me|how do you work)/i.test(lower)) {
-    return 'You can ask me general questions, do quick math, check your email, Google Calendar, or Messenger, run your video creation and posting pipeline, or promote your IT portfolio.';
+    return 'At your service, Master. You can ask me any question, check your Gmail, Google Calendar, or Messenger, run your video creation and posting pipeline, or promote your IT portfolio.';
   }
   if (/(idea|script|hook|viral|content)/i.test(lower)) {
-    return 'Here is a strong hook: start with a 2-second visual surprise, state the problem in one sentence, and end with a clear call to action. Want me to dispatch your 2D Animation or Affiliate Promo creator?';
+    return 'Certainly, Master. Start with a 2-second visual hook, state the problem clearly, and end with a strong call to action. Shall I dispatch your 2D Animation or Affiliate Promo creator?';
   }
   if (/(client|freelance|portfolio|hire|website)/i.test(lower)) {
-    return 'To land more IT and web clients fast, showcase a before-and-after project result with a direct email link. Say "promote my IT portfolio" and I will run your Facebook Page promoter.';
+    return 'Right away, Master. To attract more IT and web clients fast, showcase a before-and-after result with your email. Say "promote my IT portfolio" and I will dispatch your promoter.';
   }
-  return `I heard "${original}". For full open-ended AI answers on any topic, add your free Gemini API key in Settings — or ask me a factual question, math, or any task for your 10 agents.`;
+  return `I heard "${original}", Master. How can I help you with that?`;
 }
 
 export async function processCommand(rawText, precomputedAiReply = null) {
   const original = String(rawText || '').trim();
   if (!original) {
-    return { reply: 'I am listening. What can I help you with?', triggeredAgents: [], action: 'noop' };
+    return { reply: 'How can I help you, Master?', triggeredAgents: [], action: 'noop' };
   }
 
   const cleaned = original
@@ -331,9 +331,9 @@ export async function processCommand(rawText, precomputedAiReply = null) {
   const lower = (cleaned || original).toLowerCase().replace(/[.!?]+$/, '').trim();
   addLog('You', original, 'user');
 
-  // 1. Pure wake / greeting ("Hi MainBrain", "Hi Brain", "How are you")
+  // 1. Pure wake / greeting ("Hi MainBrain", "Hey Brain", "How are you")
   if (!cleaned || /^(hi|hey|hello|yo|good morning|good afternoon|good evening|are you there|you up|wake up|how are you|what'?s up)$/i.test(lower)) {
-    const reply = `${getGreetingByHour()}. I am awake and listening. What would you like to know or run?`;
+    const reply = `${getGreetingByHour()}, Master. How can I help you today?`;
     addLog('Main Brain', reply, 'brain');
     return { reply, triggeredAgents: [], action: 'wake' };
   }
@@ -362,7 +362,7 @@ export async function processCommand(rawText, precomputedAiReply = null) {
       }
     }
 
-    const reply = `Video pipeline complete. First your ${ranCreators.length} creators finished the 2D animation, affiliate promo, and GTA 6 clips, then your ${ranPosters.length} posters published to TikTok, Facebook Reels, and Discord.`;
+    const reply = `Right away, Master. Video pipeline complete: your ${ranCreators.length} creators finished the 2D animation, affiliate promo, and GTA 6 clips, and your ${ranPosters.length} posters published to TikTok, Facebook Reels, and Discord.`;
     addLog('Main Brain', reply, 'brain');
     return { reply, triggeredAgents: [...ranCreators, ...ranPosters], action: 'pipeline' };
   }
@@ -414,7 +414,7 @@ export async function processCommand(rawText, precomputedAiReply = null) {
         summaries.push(`${a.short_name}: ${a.sample_result}`);
       }
     }
-    const reply = executed.length ? `Morning briefing ready. ${summaries.join(' ')}` : 'Your inbox, calendar, and Messenger agents are turned off.';
+    const reply = executed.length ? `Here is your morning briefing, Master. ${summaries.join(' ')}` : 'Master, your inbox, calendar, and Messenger agents are currently turned off.';
     addLog('Main Brain', `Dispatched briefing to ${executed.length} agents.`, 'brain');
     return { reply, triggeredAgents: executed, action: 'brief' };
   }
