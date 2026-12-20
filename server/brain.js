@@ -158,7 +158,7 @@ export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audi
 {"transcript":"exact verbatim spoken words — always format spoken email addresses as valid emails with no spaces (e.g. 'richard belen at gmail dot com' -> 'richardbelen@gmail.com'), and recognize 'Hi AI', 'Hey Brain', 'Main Brain', Gmail, Messenger, TikTok, GTA 6, Facebook Reels, Aprosopo (return empty string if silent or background noise only)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
 Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS). Always address the user respectfully as "Master" (e.g. "How can I help you, Master?", "Right away, Master.", "Certainly, Master."). You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any question directly, respectfully, and concisely.`;
 
-  const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+  const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
   for (const model of models) {
     try {
       const res = await fetch(
@@ -166,6 +166,7 @@ Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(10000),
           body: JSON.stringify({
             contents: [
               {
@@ -216,7 +217,7 @@ async function askGemini(userQuestion) {
   const projects = getProjects();
   const systemContext = `You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS) speaking out loud. Always address the user respectfully as "Master" (e.g. "How can I help you, Master?", "Right away, Master.", "Certainly, Master."). Keep answers clear, direct, and conversational (1 to 3 short sentences, no markdown formatting or bullet symbols since your answer is spoken aloud). You manage 10 AI agents (${agents.map((a) => a.name).join(', ')}) and ${projects.length} projects.`;
 
-  const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+  const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
   for (const model of models) {
     try {
       const res = await fetch(
@@ -224,6 +225,7 @@ async function askGemini(userQuestion) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(10000),
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemContext }] },
             contents: [{ role: 'user', parts: [{ text: userQuestion }] }],
@@ -560,40 +562,43 @@ export async function prepareEmailDraft(task) {
 
   const apiKey = process.env.GEMINI_API_KEY || getSetting('gemini_api_key', '');
   if (apiKey) {
-    try {
-      const prompt = `Extract a ready-to-send email from Richard Belen's request: "${cleanTask}".
+    for (const model of ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']) {
+      try {
+        const prompt = `Extract a ready-to-send email from Richard Belen's request: "${cleanTask}".
 Always end the email body with:
 Best regards,
 Richard Belen
 Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject","body":"polite concise email body ending with Best regards,\\nRichard Belen"}`;
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.3, maxOutputTokens: 250, responseMimeType: 'application/json' }
-          })
-        }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed.to && parsed.subject && parsed.body) {
-            return {
-              type: 'send_email',
-              to: String(parsed.to).trim(),
-              subject: String(parsed.subject).trim(),
-              body: ensureRichardSignature(parsed.body)
-            };
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(10000),
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.3, maxOutputTokens: 250, responseMimeType: 'application/json' }
+            })
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed.to && parsed.subject && parsed.body) {
+              return {
+                type: 'send_email',
+                to: String(parsed.to).trim(),
+                subject: String(parsed.subject).trim(),
+                body: ensureRichardSignature(parsed.body)
+              };
+            }
           }
         }
+      } catch {
+        continue;
       }
-    } catch {
-      // Fallback below
     }
   }
 

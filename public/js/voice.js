@@ -162,13 +162,17 @@ export class VoiceEngine {
       }
 
       if (!this.recording) {
-        const thresh = this.isAwakeWindow() ? awakeThreshold : wakeThreshold;
-        const neededFrames = this.isAwakeWindow() ? 3 : 6;
-        if (rms > thresh) {
+        // Only auto-start clips during an active awake window (clicking Speak / pressing M / follow-up)
+        // Never upload background room noise in standby so Gemini API quota is preserved!
+        if (!this.isAwakeWindow()) {
+          this.speechFrames = 0;
+          return;
+        }
+        if (rms > awakeThreshold) {
           this.speechFrames++;
-          if (this.speechFrames >= neededFrames) {
+          if (this.speechFrames >= 3) {
             this.speechFrames = 0;
-            this.beginClip(this.isAwakeWindow() ? 'awake' : 'standby', true);
+            this.beginClip('awake', true);
           }
         } else {
           this.speechFrames = 0;
