@@ -413,7 +413,14 @@ export class VoiceEngine {
           signal: myTts.signal
         });
         if (myTts.signal.aborted) return;
-        if (!res.ok) continue;
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          if (res.status === 401 || res.status === 402 || res.status === 403) {
+            if (this.onError) this.onError(errData.error || 'ElevenLabs voice error.');
+            return;
+          }
+          continue;
+        }
 
         const arrayBuf = await res.arrayBuffer();
         if (myTts.signal.aborted) return;

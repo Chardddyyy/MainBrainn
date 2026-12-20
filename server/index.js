@@ -347,9 +347,18 @@ const server = http.createServer(async (req, res) => {
         return stream.pipe(res);
       } catch (err) {
         const status = err?.statusCode || err?.status || 500;
+        const code = err?.body?.detail?.code || err?.body?.detail?.status || '';
+        let message = 'ElevenLabs text-to-speech failed.';
+        if (code === 'quota_exceeded') {
+          message = 'ElevenLabs credits exhausted (quota_exceeded). Top up credits or switch to another ElevenLabs API key in .env.';
+        } else if (status === 401) {
+          message = 'ElevenLabs API key unauthorized. Check ELEVENLABS_API_KEY in .env.';
+        } else if (status === 402) {
+          message = 'This ElevenLabs voice requires a paid plan (Starter or higher).';
+        }
         return sendJson(res, status >= 400 && status < 600 ? status : 500, {
-          error: 'Text-to-speech request failed',
-          fallback: true
+          error: message,
+          code
         });
       }
     }
