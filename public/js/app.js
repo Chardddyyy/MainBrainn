@@ -154,6 +154,24 @@ function getAgent(id) {
   return appState?.agents?.find((a) => a.id === id) || null;
 }
 
+function renderNotifItems(items = []) {
+  return items
+    .map((entry) => {
+      if (entry && typeof entry === 'object') {
+        return `
+          <li>
+            <div class="notif-top">
+              <span class="notif-who">${esc(entry.who || 'Update')}</span>
+              <span class="notif-time">${esc(entry.time || '')}</span>
+            </div>
+            <div class="notif-text">${esc(entry.text || '')}</div>
+          </li>`;
+      }
+      return `<li><div class="notif-text">${esc(entry)}</div></li>`;
+    })
+    .join('');
+}
+
 function renderSummaries() {
   if (!appState || !$('summaryList')) return;
   const list = appState.summaries || [];
@@ -165,24 +183,18 @@ function renderSummaries() {
   $('summaryList').innerHTML = list
     .map((item) => {
       const connected = item.status === 'connected';
-      const bullets = (item.details || []).map((line) => `<li>${esc(line)}</li>`).join('');
-      const isFb = item.id.startsWith('fb_') || item.id === 'messenger';
+      const rowsHtml = renderNotifItems(item.details || []);
 
       return `
         <article class="summary-card">
           <div class="summary-head">
             <span class="summary-platform">${esc(item.platform)}</span>
             <span class="summary-status${connected ? ' connected' : ''}">
-              ${connected ? 'Connected' : 'Limited by Meta API'}
+              ${connected ? 'Connected' : 'Pending'}
             </span>
           </div>
           <p class="summary-headline">${esc(item.headline)}</p>
-          ${bullets ? `<ul class="summary-items">${bullets}</ul>` : ''}
-          ${
-            !connected && isFb
-              ? `<div class="summary-foot"><a class="summary-auth-link" href="https://mcp.zapier.com/" target="_blank" rel="noopener noreferrer">Manage in Zapier</a></div>`
-              : ''
-          }
+          ${rowsHtml ? `<ul class="summary-items">${rowsHtml}</ul>` : ''}
         </article>`;
     })
     .join('');
@@ -204,7 +216,7 @@ function openOfficeInspector(entityId) {
     $('oiRole').textContent = role;
     $('oiName').textContent = name;
     $('oiHeadline').textContent = headline;
-    $('oiDetails').innerHTML = details.map((d) => `<li>${esc(d)}</li>`).join('');
+    $('oiDetails').innerHTML = renderNotifItems(details);
     $('oiActions').innerHTML = runId
       ? `<button type="button" class="send-btn" data-office-run-now="${esc(runId)}">Run Task Now</button>`
       : '';
@@ -213,12 +225,16 @@ function openOfficeInspector(entityId) {
 
   if (entityId === 'boss') {
     const activeCount = appState.stats?.activeAgents ?? 10;
-    const summaries = (appState.summaries || []).filter((s) => s.status === 'connected');
+    const summaries = appState.summaries || [];
     return setPanel({
       role: 'Executive Overview',
       name: 'Boss',
-      headline: `${activeCount} AI specialists active across the office. ${summaries.length} platforms synced.`,
-      details: summaries.map((s) => `${s.platform}: ${s.headline}`)
+      headline: `${activeCount} AI specialists active across the office.`,
+      details: summaries.map((s) => ({
+        who: s.platform,
+        time: s.status === 'connected' ? 'Live' : 'Pending',
+        text: s.headline
+      }))
     });
   }
 
@@ -268,14 +284,26 @@ function openOfficeInspector(entityId) {
 
   const details = [];
   if (linkedSummary) {
-    details.push(`Live ${linkedSummary.platform}: ${linkedSummary.headline}`);
-    (linkedSummary.details || []).slice(0, 3).forEach((d) => details.push(d));
-  } else {
-    details.push(agent.job);
-    details.push(`Latest output: ${agent.sample_result}`);
-    if (agent.waiting_for_creators) {
-      details.push('Status: Waiting for video creator (2D Story Anim, Affiliate Video, or GTA6 Clipper) to finish first.');
-    }
+    (linkedSummary.details || []).forEach((d) => details.push(d));
+  }
+
+  // Also include recent timestamped logs for this specific agent!
+  const agentLogs = (appState.logs || [])
+    .filter((l) => l.actor === agent.name || l.actor === agent.short_name)
+    .slice(0, 4);
+  for (const log of agentLogs) {
+    const timeStr = String(log.created_at || '').split(' ')[1]?.slice(0, 5) || 'Recent';
+    details.push({ who: agent.short_name, time: timeStr, text: log.message });
+  }
+
+  if (!details.length) {
+    details.push({
+      who: agent.short_name,
+      time: agent.last_run_at || 'Ready',
+      text: agent.waiting_for_creators
+        ? 'Waiting for video creator (2D Story Anim, Affiliate Video, or GTA6 Clipper) to finish first.'
+        : agent.sample_result
+    });
   }
 
   setPanel({

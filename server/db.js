@@ -454,6 +454,9 @@ export function recordAgentRun(id) {
     });
   }
 
+  // Also record a structured Name + Time + Message entry for this agent so clicking it shows one clean feed
+  addLog(agent.short_name, `[${nowStr}] ${agent.sample_result}`, 'agent');
+
   return { agent: getAgent(id), createdDraft };
 }
 
@@ -553,7 +556,7 @@ export function deleteProject(id) {
 }
 
 export function getSummaries() {
-  return db.prepare('SELECT * FROM summaries ORDER BY rowid ASC').all().map(row => ({
+  return db.prepare("SELECT * FROM summaries WHERE id != 'fb_notifications' ORDER BY rowid ASC").all().map(row => ({
     ...row,
     details: safeJsonParse(row.details, [])
   }));
