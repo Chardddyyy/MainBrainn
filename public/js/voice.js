@@ -86,6 +86,8 @@ export class VoiceEngine {
       if (!this.stream || !this.stream.active) {
         this.stream = await navigator.mediaDevices.getUserMedia({
           audio: {
+            channelCount: 1,
+            sampleRate: { ideal: 16000 },
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true
@@ -110,7 +112,7 @@ export class VoiceEngine {
   setupAudioCapture(stream) {
     const ctx = this.ensureAudioCtx();
     this.sampleRate = ctx.sampleRate || 48000;
-    this.maxPreRollSamples = Math.round(this.sampleRate * 0.5);
+    this.maxPreRollSamples = Math.round(this.sampleRate * 0.65);
 
     this.sourceNode = ctx.createMediaStreamSource(stream);
     this.processor = ctx.createScriptProcessor(2048, 1, 1);
@@ -177,18 +179,19 @@ export class VoiceEngine {
       this.activeChunks.push(copy);
       this.activeSamples += copy.length;
 
-      const maxSec = this.currentClipMode === 'standby' ? 4.5 : 11;
+      const maxSec = this.currentClipMode === 'standby' ? 4.5 : 16;
       if (this.activeSamples >= this.sampleRate * maxSec) {
         this.finishClip();
         return;
       }
 
+      const silenceLimitMs = this.currentClipMode === 'standby' ? 650 : 1050;
       if (rms > continueThreshold) {
         this.heardSpeechInClip = true;
         this.silenceStart = 0;
       } else if (this.heardSpeechInClip) {
         if (!this.silenceStart) this.silenceStart = now;
-        if (now - this.silenceStart > 550) {
+        if (now - this.silenceStart > silenceLimitMs) {
           this.finishClip();
         }
       }
@@ -296,7 +299,7 @@ export class VoiceEngine {
       return;
     }
 
-    const wavBase64 = this.encodeDownsampledWavBase64(chunks, totalSamples, this.sampleRate, 8000);
+    const wavBase64 = this.encodeDownsampledWavBase64(chunks, totalSamples, this.sampleRate, 16000);
 
     this.processing = true;
     this.abortController = new AbortController();
@@ -320,7 +323,7 @@ export class VoiceEngine {
     }
   }
 
-  encodeDownsampledWavBase64(chunks, totalSamples, srcRate, dstRate = 8000) {
+  encodeDownsampledWavBase64(chunks, totalSamples, srcRate, dstRate = 16000) {
     const merged = new Float32Array(totalSamples);
     let offset = 0;
     for (const c of chunks) {
@@ -328,8 +331,31 @@ export class VoiceEngine {
       offset += c.length;
     }
 
+    // Remove DC offset and compute peak for gentle voice normalization
+    let mean = 0;
+    for (let i = 0; i < totalSamples; i++) mean += merged[i];
+    mean /= Math.max(1, totalSamples);
+
     const ratio = srcRate / dstRate;
     const outLen = Math.max(1, Math.floor(totalSamples / ratio));
+    const resampled = new Float32Array(outLen);
+    let peak = 0;
+
+    // Anti-aliased box-filter resampling preserves crisp consonants (s, t, f, k, ch)
+    for (let i = 0; i < outLen; i++) {
+      const start = Math.floor(i * ratio);
+      const end = Math.min(totalSamples, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+      let sum = 0;
+      for (let j = start; j < end; j++) sum += merged[j] - mean;
+      const val = sum / (end - start);
+      resampled[i] = val;
+      const abs = Math.abs(val);
+      if (abs > peak) peak = abs;
+    }
+
+    // Gentle normalization: boost quiet voices cleanly (max 4x gain) without clipping
+    const gain = peak > 0.008 ? Math.min(4.0, 0.85 / peak) : 1.0;
+
     const buffer = new ArrayBuffer(44 + outLen * 2);
     const view = new DataView(buffer);
 
@@ -353,7 +379,7 @@ export class VoiceEngine {
 
     let bytePos = 44;
     for (let i = 0; i < outLen; i++) {
-      const s = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+      const s = Math.max(-1, Math.min(1, resampled[i] * gain));
       view.setInt16(bytePos, s < 0 ? s * 0x8000 : s * 0x7fff, true);
       bytePos += 2;
     }

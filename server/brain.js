@@ -154,8 +154,8 @@ export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audi
 
   const agents = getAgents();
   const projects = getProjects();
-  const prompt = `Listen to the user's audio and return ONLY valid JSON with two keys:
-{"transcript":"exact spoken words (empty string if silent/noise)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
+  const prompt = `Listen carefully to the user's speech (English or Filipino/Taglish accent) and return ONLY valid JSON with two keys:
+{"transcript":"exact verbatim spoken words, properly formatting email addresses like name@gmail.com and names like Main Brain, Gmail, Messenger, TikTok, GTA 6, Facebook Reels, Aprosopo (empty string if silent or background noise only)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
 Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS). Always address the user respectfully as "Master" (e.g. "How can I help you, Master?", "Right away, Master.", "Certainly, Master."). You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any question directly, respectfully, and concisely.`;
 
   const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
@@ -177,8 +177,8 @@ Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant
               }
             ],
             generationConfig: {
-              temperature: 0.4,
-              maxOutputTokens: 200,
+              temperature: 0.2,
+              maxOutputTokens: 220,
               responseMimeType: 'application/json'
             }
           })
