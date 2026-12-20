@@ -239,7 +239,7 @@ export class VisualOffice {
     this.canvas.addEventListener('click', (e) => {
       const p = getPos(e);
       const hit = this.hitTest(p.x, p.y);
-      if (hit && this.onSelectAgent) this.onSelectAgent(hit);
+      if (this.onSelectAgent) this.onSelectAgent(hit);
     });
   }
 

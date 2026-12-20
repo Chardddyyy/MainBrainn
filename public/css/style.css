@@ -661,6 +661,9 @@ button {
   max-width: 100%;
   max-height: calc(100dvh - 126px);
   object-fit: contain;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .mobile-only-btn {
@@ -1077,7 +1080,9 @@ button {
     padding: 10px 14px;
     font-size: 13.5px;
   }
-  .voice-form input {
+  .voice-form input,
+  .oi-task-input,
+  .oi-task-textarea {
     font-size: 16px; /* Prevents iOS Safari auto-zoom on input focus */
   }
   .page-office {
@@ -1086,36 +1091,25 @@ button {
     padding: 68px 14px calc(24px + env(safe-area-inset-bottom, 0px));
     justify-content: flex-start;
     overflow-y: auto;
+    touch-action: manipulation;
   }
   .office-static-shell {
     height: auto;
     gap: 12px;
   }
-  .mobile-only-btn {
-    display: inline-flex;
-    align-items: center;
-    padding: 6px 12px;
-    border: 1px solid var(--line-strong);
-    border-radius: 999px;
-    font-size: 12.5px;
-  }
   .office-frame-static {
     flex: none;
     display: block;
     padding: 0;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+    overflow: hidden;
+    touch-action: manipulation;
   }
   #officeCanvas {
     width: 100%;
     height: auto;
     max-height: none;
     aspect-ratio: 1120 / 680;
-    transition: width 0.25s ease;
-  }
-  .office-frame-static.zoomed #officeCanvas {
-    width: 860px;
-    max-width: none;
+    touch-action: manipulation;
   }
   .workspace {
     padding: 12px 16px 72px;

@@ -339,6 +339,10 @@ function getSummaryById(id) {
 function openOfficeInspector(entityId, pendingAction = null) {
   const panel = $('officeInspector');
   if (!panel || !appState) return;
+  if (!entityId) {
+    panel.hidden = true;
+    return;
+  }
 
   const setPanel = ({ role, name, headline, details = [], runId = null, taskPlaceholder = '', extraActionHtml = '', pendingAction = null }) => {
     $('oiRole').textContent = role;
@@ -693,13 +697,6 @@ $('cmdForm').addEventListener('submit', (e) => {
   handleCommand(val);
 });
 
-$('officeZoomBtn')?.addEventListener('click', () => {
-  const frame = $('officeFrame');
-  if (!frame) return;
-  const zoomed = frame.classList.toggle('zoomed');
-  $('officeZoomBtn').textContent = zoomed ? 'Fit Screen' : 'Zoom & Pan';
-});
-
 $('notifyBtn')?.addEventListener('click', () => enableDeviceNotifications());
 $('haCancelBtn')?.addEventListener('click', () => hideHomeApprovalCard());
 $('homeApprovalCard')?.addEventListener('submit', (e) => {
@@ -709,6 +706,21 @@ $('homeApprovalCard')?.addEventListener('submit', (e) => {
 
 $('oiClose')?.addEventListener('click', () => {
   if ($('officeInspector')) $('officeInspector').hidden = true;
+});
+
+// Clicking anywhere outside the open Office Inspector box automatically closes it
+document.addEventListener('click', (e) => {
+  const panel = $('officeInspector');
+  if (!panel || panel.hidden) return;
+  if (panel.contains(e.target)) return;
+  if (e.target === $('officeCanvas')) return; // Canvas click handler opens another agent or closes on empty space
+  panel.hidden = true;
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('officeInspector') && !$('officeInspector').hidden) {
+    $('officeInspector').hidden = true;
+  }
 });
 
 document.addEventListener('submit', async (e) => {
