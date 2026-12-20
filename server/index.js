@@ -1,0 +1,423 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Load .env into process.env before importing modules that read ELEVENLABS_API_KEY
+if (!process.env.ELEVENLABS_API_KEY && typeof process.loadEnvFile === 'function') {
+  try {
+    process.loadEnvFile('.env');
+  } catch {
+    // Ignore if .env is absent
+  }
+}
+
+import {
+  getFullState,
+  getAgent,
+  checkAgentDependencies,
+  toggleAgent,
+  recordAgentRun,
+  createQueueItem,
+  updateQueueItem,
+  deleteQueueItem,
+  getQueueItem,
+  incrementTotalRuns,
+  getSetting,
+  setSetting,
+  addLog,
+  createProject,
+  updateProject,
+  deleteProject,
+  getProject
+} from './db.js';
+import { processCommand, pickAgentsForRequest, transcribeAndReplyWithGemini } from './brain.js';
+import { synthesizeSpeechStream } from './elevenlabs.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.resolve(__dirname, '../public');
+const THREE_BUILD_DIR = path.resolve(__dirname, '../node_modules/three/build');
+const PORT = Number(process.env.PORT) || 3000;
+// Bind to loopback (127.0.0.1) by default so nobody else on your network can access your local API or keys
+const HOST = process.env.HOST || '127.0.0.1';
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'"
+};
+
+// Simple in-memory rate limiter for paid AI/TTS endpoints (max 40 req / min)
+const rateBuckets = new Map();
+function isRateLimited(ip, bucketKey, maxPerMin = 40) {
+  const now = Date.now();
+  const key = `${ip}:${bucketKey}`;
+  const list = (rateBuckets.get(key) || []).filter((ts) => now - ts < 60_000);
+  if (list.length >= maxPerMin) return true;
+  list.push(now);
+  rateBuckets.set(key, list);
+  return false;
+}
+
+function isAllowedOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // Same-origin non-CORS or direct local request
+  try {
+    const parsed = new URL(origin);
+    const isLocalHost = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    const matchesPort = !parsed.port || Number(parsed.port) === PORT;
+    return isLocalHost && matchesPort;
+  } catch {
+    return false;
+  }
+}
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon'
+};
+
+function sendJson(res, statusCode, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store'
+  });
+  res.end(body);
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 8_000_000) throw new Error('Payload too large');
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  return JSON.parse(raw);
+}
+
+function serveStatic(req, res, pathname) {
+  // Block any hidden dotfiles (.env, .git, etc.)
+  if (pathname.split('/').some((seg) => seg.startsWith('.'))) {
+    res.writeHead(403, SECURITY_HEADERS);
+    res.end('Forbidden');
+    return;
+  }
+
+  let fullPath;
+  if (pathname.startsWith('/vendor/')) {
+    const file = pathname.slice('/vendor/'.length);
+    fullPath = path.resolve(THREE_BUILD_DIR, file);
+    if (!fullPath.startsWith(THREE_BUILD_DIR + path.sep)) {
+      res.writeHead(403, SECURITY_HEADERS);
+      res.end('Forbidden');
+      return;
+    }
+  } else {
+    const safePath = pathname === '/' ? '/index.html' : pathname;
+    fullPath = path.resolve(PUBLIC_DIR, '.' + safePath);
+    if (!fullPath.startsWith(PUBLIC_DIR + path.sep)) {
+      res.writeHead(403, SECURITY_HEADERS);
+      res.end('Forbidden');
+      return;
+    }
+  }
+
+  fs.stat(fullPath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+      return;
+    }
+    const ext = path.extname(fullPath).toLowerCase();
+    res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': 'no-cache'
+    });
+    fs.createReadStream(fullPath).pipe(res);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const pathname = url.pathname;
+  const method = req.method;
+
+  try {
+    // Block cross-origin CSRF attempts on all API routes
+    if (pathname.startsWith('/api/') && !isAllowedOrigin(req)) {
+      return sendJson(res, 403, { error: 'Cross-origin request blocked' });
+    }
+
+    // Rate-limit paid AI & TTS endpoints
+    if (
+      method === 'POST' &&
+      (pathname === '/api/tts' || pathname === '/api/voice' || pathname === '/api/command') &&
+      isRateLimited(req.socket.remoteAddress || 'local', pathname, 40)
+    ) {
+      return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' });
+    }
+
+    // --- REST API ---
+    if (pathname === '/api/state' && method === 'GET') {
+      return sendJson(res, 200, getFullState());
+    }
+
+    if (pathname === '/api/command' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const result = await processCommand(body.text);
+      return sendJson(res, 200, { ...result, state: getFullState() });
+    }
+
+    // --- Fast Single-Call Voice Endpoint (MediaRecorder -> Gemini Transcribe+Reply -> Wake/Command) ---
+    if (pathname === '/api/voice' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const audioBase64 = String(body.audioBase64 || '').trim();
+      const mimeType = String(body.mimeType || 'audio/webm').split(';')[0];
+      const mode = body.mode === 'standby' ? 'standby' : 'awake';
+      if (!audioBase64) return sendJson(res, 400, { error: 'No audio captured' });
+
+      const heard = await transcribeAndReplyWithGemini(audioBase64, mimeType);
+      const transcript = heard?.transcript || '';
+      if (!transcript) {
+        return sendJson(res, 200, {
+          woke: false,
+          transcript: '',
+          reply: mode === 'standby' ? '' : 'I did not catch that clearly. Please try again.',
+          triggeredAgents: [],
+          action: 'empty',
+          state: getFullState()
+        });
+      }
+
+      const WAKE_RE = /\b(hey|hi|main\s*brain|brain)\b/i;
+      if (mode === 'standby' && !WAKE_RE.test(transcript)) {
+        return sendJson(res, 200, {
+          woke: false,
+          transcript,
+          reply: '',
+          triggeredAgents: [],
+          action: 'ignored_standby',
+          state: getFullState()
+        });
+      }
+
+      const result = await processCommand(transcript, heard?.aiReply || null);
+      return sendJson(res, 200, { woke: true, transcript, ...result, state: getFullState() });
+    }
+
+    const agentToggleMatch = pathname.match(/^\/api\/agents\/([a-z0-9_-]+)\/toggle$/i);
+    if (agentToggleMatch && method === 'POST') {
+      const id = agentToggleMatch[1];
+      const body = await readJsonBody(req);
+      const force = typeof body.is_enabled === 'boolean' ? body.is_enabled : null;
+      const updated = toggleAgent(id, force);
+      if (!updated) return sendJson(res, 404, { error: 'Agent not found' });
+      addLog('Main Brain', `${updated.name} ${updated.is_enabled ? 'brought online' : 'switched to standby'}.`, 'brain');
+      return sendJson(res, 200, { agent: updated, state: getFullState() });
+    }
+
+    const agentRunMatch = pathname.match(/^\/api\/agents\/([a-z0-9_-]+)\/run$/i);
+    if (agentRunMatch && method === 'POST') {
+      const id = agentRunMatch[1];
+      const existing = getAgent(id);
+      if (!existing) return sendJson(res, 404, { error: 'Agent not found' });
+      if (!existing.is_enabled) {
+        addLog('Main Brain', `${existing.name} is offline. Bring it online first.`, 'warn');
+        return sendJson(res, 409, { error: `${existing.name} is offline`, state: getFullState() });
+      }
+      const depCheck = checkAgentDependencies(id);
+      if (!depCheck.ok) {
+        addLog('Main Brain', depCheck.error, 'warn');
+        return sendJson(res, 409, {
+          error: depCheck.error,
+          blocked: true,
+          requiredIds: depCheck.requiredIds,
+          state: getFullState()
+        });
+      }
+      const { agent, createdDraft } = recordAgentRun(id);
+      addLog(agent.name, agent.sample_result, 'agent');
+      return sendJson(res, 200, {
+        agent,
+        createdDraft,
+        reply: `${agent.name} completed its task. ${agent.sample_result}`,
+        state: getFullState()
+      });
+    }
+
+    if (pathname === '/api/queue' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const title = String(body.title || '').trim();
+      if (!title) return sendJson(res, 400, { error: 'Title is required' });
+      const platforms = Array.isArray(body.platforms) && body.platforms.length ? body.platforms : ['Facebook Reels'];
+      const item = createQueueItem({ title, created_by: body.created_by || 'create', platforms });
+      addLog('You', `Added draft to queue: "${title}"`, 'user');
+      return sendJson(res, 201, { item, state: getFullState() });
+    }
+
+    const queueItemMatch = pathname.match(/^\/api\/queue\/(\d+)$/);
+    if (queueItemMatch && method === 'PATCH') {
+      const id = Number(queueItemMatch[1]);
+      const existing = getQueueItem(id);
+      if (!existing) return sendJson(res, 404, { error: 'Queue item not found' });
+      const body = await readJsonBody(req);
+
+      if (body.status === 'posted') {
+        const platforms = body.platforms ?? existing.platforms;
+        if (!platforms.length) {
+          return sendJson(res, 400, { error: 'Select at least one platform before posting.' });
+        }
+        const updated = updateQueueItem(id, { status: 'posted', platforms });
+        incrementTotalRuns(1);
+        addLog('Reels Poster', `Simulated post to ${platforms.join(', ')}: "${updated.title}"`, 'agent');
+        return sendJson(res, 200, { item: updated, state: getFullState() });
+      }
+
+      if (body.status === 'ready') {
+        const updated = updateQueueItem(id, { status: 'ready', platforms: body.platforms });
+        addLog('You', `Approved content: "${updated.title}"`, 'user');
+        return sendJson(res, 200, { item: updated, state: getFullState() });
+      }
+
+      const updated = updateQueueItem(id, {
+        status: body.status,
+        platforms: body.platforms,
+        title: body.title
+      });
+      return sendJson(res, 200, { item: updated, state: getFullState() });
+    }
+
+    if (queueItemMatch && method === 'DELETE') {
+      const id = Number(queueItemMatch[1]);
+      const existing = getQueueItem(id);
+      if (!existing) return sendJson(res, 404, { error: 'Queue item not found' });
+      deleteQueueItem(id);
+      addLog('You', `Removed queue item: "${existing.title}"`, 'user');
+      return sendJson(res, 200, { deleted: true, state: getFullState() });
+    }
+
+    if (pathname === '/api/settings' && method === 'PATCH') {
+      const body = await readJsonBody(req);
+      if (typeof body.voice_enabled === 'boolean') setSetting('voice_enabled', String(body.voice_enabled));
+      if (typeof body.continuous_mode === 'boolean') setSetting('continuous_mode', String(body.continuous_mode));
+      if (typeof body.elevenlabs_api_key === 'string') setSetting('elevenlabs_api_key', body.elevenlabs_api_key.trim());
+      if (typeof body.gemini_api_key === 'string') setSetting('gemini_api_key', body.gemini_api_key.trim());
+      if (typeof body.elevenlabs_voice_id === 'string' && body.elevenlabs_voice_id.trim()) {
+        setSetting('elevenlabs_voice_id', body.elevenlabs_voice_id.trim());
+      }
+      return sendJson(res, 200, { state: getFullState() });
+    }
+
+    // --- ElevenLabs Text-to-Speech via Official @elevenlabs/elevenlabs-js SDK ---
+    if (pathname === '/api/tts' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const text = String(body.text || '').trim();
+      if (!text) return sendJson(res, 400, { error: 'Text is required' });
+
+      const envKey = process.env.ELEVENLABS_API_KEY || '';
+      const storedKey = getSetting('elevenlabs_api_key', '');
+      if (!envKey && !storedKey) {
+        return sendJson(res, 400, { error: 'ElevenLabs API key not configured', fallback: true });
+      }
+
+      const voiceId = getSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh');
+      try {
+        const { stream } = await synthesizeSpeechStream({
+          text,
+          voiceId,
+          overrideApiKey: envKey ? '' : storedKey
+        });
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'audio/mpeg',
+          'Cache-Control': 'no-store'
+        });
+        return stream.pipe(res);
+      } catch (err) {
+        const status = err?.statusCode || err?.status || 500;
+        return sendJson(res, status >= 400 && status < 600 ? status : 500, {
+          error: 'Text-to-speech request failed',
+          fallback: true
+        });
+      }
+    }
+
+    // --- Projects API ---
+    if (pathname === '/api/projects' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const title = String(body.title || '').trim();
+      if (!title) return sendJson(res, 400, { error: 'Project title is required' });
+      const assigned = Array.isArray(body.assigned_agents) && body.assigned_agents.length
+        ? body.assigned_agents
+        : pickAgentsForRequest(title);
+      const project = createProject({
+        title,
+        assigned_agents: assigned,
+        stage: 'in_progress',
+        progress: 20,
+        current_update: `Assigned to ${assigned.length} AI employee${assigned.length === 1 ? '' : 's'}. Working at office stations now.`
+      });
+      addLog('Main Brain', `Created project "${title}" and dispatched ${assigned.join(', ')}.`, 'brain');
+      return sendJson(res, 201, { project, triggeredAgents: assigned, state: getFullState() });
+    }
+
+    const projectMatch = pathname.match(/^\/api\/projects\/(\d+)$/);
+    if (projectMatch && method === 'PATCH') {
+      const id = Number(projectMatch[1]);
+      const existing = getProject(id);
+      if (!existing) return sendJson(res, 404, { error: 'Project not found' });
+      const body = await readJsonBody(req);
+      const updated = updateProject(id, {
+        title: body.title,
+        assigned_agents: body.assigned_agents,
+        stage: body.stage,
+        progress: body.progress,
+        current_update: body.current_update
+      });
+      if (body.stage === 'completed') {
+        incrementTotalRuns(1);
+        addLog('Main Brain', `Project completed (100%): "${updated.title}"`, 'agent');
+      }
+      return sendJson(res, 200, { project: updated, state: getFullState() });
+    }
+
+    if (projectMatch && method === 'DELETE') {
+      const id = Number(projectMatch[1]);
+      const existing = getProject(id);
+      if (!existing) return sendJson(res, 404, { error: 'Project not found' });
+      deleteProject(id);
+      addLog('You', `Archived project: "${existing.title}"`, 'user');
+      return sendJson(res, 200, { deleted: true, state: getFullState() });
+    }
+
+    // --- Static Files ---
+    if (method === 'GET' || method === 'HEAD') {
+      return serveStatic(req, res, pathname);
+    }
+
+    sendJson(res, 404, { error: 'Not Found' });
+  } catch (err) {
+    console.error('[MainBrain Server Error]', err.message);
+    sendJson(res, 500, { error: 'Internal Server Error' });
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`\n  ✦ MAIN BRAIN CORE ONLINE`);
+  console.log(`  ✦ Local URL: http://localhost:${PORT}`);
+  console.log(`  ✦ Database:  data/mainbrain.db (SQLite)\n`);
+});

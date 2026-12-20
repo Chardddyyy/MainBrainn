@@ -1,0 +1,17 @@
+{
+  "name": "main-brain",
+  "version": "2.0.0",
+  "description": "Main Brain — Astronomical AI Command Core with Atom Visualizer, Natural Voice Control, and SQLite Database",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env server/index.js",
+    "dev": "node --env-file=.env --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.85.0",
+    "three": "^0.187.0"
+  }
+}

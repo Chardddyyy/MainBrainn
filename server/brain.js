@@ -1,0 +1,521 @@
+import {
+  getAgents,
+  getAgent,
+  checkAgentDependencies,
+  toggleAgent,
+  recordAgentRun,
+  getQueue,
+  updateQueueItem,
+  incrementTotalRuns,
+  addLog,
+  getProjects,
+  createProject,
+  getSetting
+} from './db.js';
+
+const AGENT_KEYWORDS = {
+  anim2d: ['2d', 'animation', 'animated', 'cartoon', 'story video'],
+  affil: ['affiliate', 'promo', 'product promo'],
+  gta6: ['gta', 'gta 6', 'gta6', 'clipper'],
+  tiktok: ['tiktok', 'tik tok'],
+  fbreels: ['reel', 'reels', 'facebook reels', 'fb reels'],
+  discord: ['discord'],
+  fbpage: ['portfolio', 'facebook page', 'fb page', 'it page', 'business page'],
+  email: ['email', 'emails', 'inbox', 'gmail'],
+  gcal: ['calendar', 'google calendar', 'schedule', 'meetings'],
+  messenger: ['messenger', 'fb messenger', 'auto reply', 'auto message']
+};
+
+function findMentionedAgents(text) {
+  const hits = [];
+  for (const [id, words] of Object.entries(AGENT_KEYWORDS)) {
+    if (words.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(text))) {
+      hits.push(id);
+    }
+  }
+  return hits;
+}
+
+export function pickAgentsForRequest(text) {
+  const found = findMentionedAgents(text);
+  if (found.length) return found;
+  const lower = String(text || '').toLowerCase();
+  if (/portfolio|website|it|client|hire|business/.test(lower)) {
+    return ['fbpage', 'email', 'messenger'];
+  }
+  if (/video|viral|upload|post/.test(lower)) {
+    return ['affil', 'gta6', 'fbreels', 'discord'];
+  }
+  return ['affil', 'tiktok', 'discord'];
+}
+
+function getGreetingByHour() {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+/**
+ * Pure safe recursive-descent arithmetic evaluator (zero eval / zero Function constructor)
+ */
+function safeEvaluateMath(expr) {
+  const tokens = expr.match(/\d+(?:\.\d+)?|[+\-*/()]/g);
+  if (!tokens) return null;
+  let pos = 0;
+
+  function parseExpr() {
+    let val = parseTerm();
+    while (tokens[pos] === '+' || tokens[pos] === '-') {
+      const op = tokens[pos++];
+      const rhs = parseTerm();
+      val = op === '+' ? val + rhs : val - rhs;
+    }
+    return val;
+  }
+
+  function parseTerm() {
+    let val = parseFactor();
+    while (tokens[pos] === '*' || tokens[pos] === '/') {
+      const op = tokens[pos++];
+      const rhs = parseFactor();
+      if (op === '/' && rhs === 0) return NaN;
+      val = op === '*' ? val * rhs : val / rhs;
+    }
+    return val;
+  }
+
+  function parseFactor() {
+    if (tokens[pos] === '+') {
+      pos++;
+      return parseFactor();
+    }
+    if (tokens[pos] === '-') {
+      pos++;
+      return -parseFactor();
+    }
+    if (tokens[pos] === '(') {
+      pos++;
+      const val = parseExpr();
+      if (tokens[pos] !== ')') return NaN;
+      pos++;
+      return val;
+    }
+    const num = Number(tokens[pos++]);
+    return Number.isFinite(num) ? num : NaN;
+  }
+
+  const result = parseExpr();
+  if (pos !== tokens.length || !Number.isFinite(result)) return null;
+  return result;
+}
+
+/**
+ * Safe math evaluator for spoken/typed calculations ("25 times 14", "15% of 4000", "(10 + 5) * 3")
+ */
+function trySolveMath(text) {
+  const pctMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(\d+(?:\.\d+)?)/i);
+  if (pctMatch) {
+    const p = parseFloat(pctMatch[1]);
+    const total = parseFloat(pctMatch[2]);
+    const val = Number(((p / 100) * total).toFixed(4));
+    return `${p} percent of ${total} is ${val}.`;
+  }
+
+  const expr = text
+    .replace(/^(what is|what's|calculate|compute|solve|how much is)\s+/i, '')
+    .replace(/\bplus\b/gi, '+')
+    .replace(/\bminus\b/gi, '-')
+    .replace(/\b(times|multiplied by|x)\b/gi, '*')
+    .replace(/\b(divided by|over)\b/gi, '/')
+    .replace(/\?+$/, '')
+    .trim();
+
+  if (!/^[\d\s+\-*/().]+$/.test(expr) || !/[+\-*/]/.test(expr)) {
+    return null;
+  }
+
+  const result = safeEvaluateMath(expr);
+  if (result !== null) {
+    const clean = Number.isInteger(result) ? result : Number(result.toFixed(4));
+    return `The answer is ${clean}.`;
+  }
+  return null;
+}
+
+/**
+ * Single-call fast Gemini 3.5 Flash Lite audio understanding:
+ * Transcribes AND generates a natural spoken reply in ONE round-trip (~2x-3x faster!).
+ * Returns { transcript, aiReply } or null.
+ */
+export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audio/webm') {
+  const apiKey = process.env.GEMINI_API_KEY || getSetting('gemini_api_key', '');
+  if (!apiKey) return null;
+
+  const agents = getAgents();
+  const projects = getProjects();
+  const prompt = `Listen to the user's audio and return ONLY valid JSON with two keys:
+{"transcript":"exact spoken words (empty string if silent/noise)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
+Context: You are Main Brain, a fast movie-like AI assistant managing 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any general question directly and concisely.`;
+
+  const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { text: prompt },
+                  { inline_data: { mime_type: mimeType, data: audioBase64 } }
+                ]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.4,
+              maxOutputTokens: 200,
+              responseMimeType: 'application/json'
+            }
+          })
+        }
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      return {
+        transcript: String(parsed.transcript || '').trim(),
+        aiReply: String(parsed.reply || '').replace(/[*#_`]/g, '').trim()
+      };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+export async function transcribeAudioWithGemini(audioBase64, mimeType = 'audio/webm') {
+  const res = await transcribeAndReplyWithGemini(audioBase64, mimeType);
+  return res ? res.transcript : null;
+}
+
+/**
+ * Calls Gemini 3.5 Flash Lite if GEMINI_API_KEY is configured in env or SQLite settings.
+ */
+async function askGemini(userQuestion) {
+  const apiKey = process.env.GEMINI_API_KEY || getSetting('gemini_api_key', '');
+  if (!apiKey) return null;
+
+  const agents = getAgents();
+  const projects = getProjects();
+  const systemContext = `You are Main Brain, a sharp, natural, concise AI assistant speaking out loud to your user (like JARVIS). Keep answers clear, direct, and conversational (1 to 3 short sentences, no markdown formatting or bullet symbols since your answer is spoken aloud). You manage 10 AI agents (${agents.map((a) => a.name).join(', ')}) and ${projects.length} projects.`;
+
+  const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemContext }] },
+            contents: [{ role: 'user', parts: [{ text: userQuestion }] }],
+            generationConfig: { temperature: 0.7, maxOutputTokens: 220 }
+          })
+        }
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text) return text.replace(/[*#_`]/g, '');
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/**
+ * Free real-world knowledge fallback using Wikipedia REST Summary + DuckDuckGo Instant Answer
+ * so factual questions are answered accurately even before an API key is added.
+ */
+async function askLiveKnowledge(question) {
+  const topic = question
+    .replace(/^(who is|who was|what is|what are|what was|where is|tell me about|explain|define|can you explain|do you know)\s+(a|an|the)?\s*/i, '')
+    .replace(/[?!.]+$/, '')
+    .trim();
+
+  if (!topic || topic.length < 2) return null;
+
+  // 1. Try Wikipedia REST summary
+  try {
+    const wikiRes = await fetch(
+      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topic.replace(/\s+/g, '_'))}`,
+      { headers: { 'User-Agent': 'MainBrain/2.0 (localhost)' }, signal: AbortSignal.timeout(3500) }
+    );
+    if (wikiRes.ok) {
+      const data = await wikiRes.json();
+      if (data.extract && data.type !== 'disambiguation') {
+        const sentences = data.extract.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
+        if (sentences.length > 20) return sentences;
+      }
+    }
+  } catch {
+    // Continue to DuckDuckGo fallback
+  }
+
+  // 2. Try DuckDuckGo Instant Answer API
+  try {
+    const ddgRes = await fetch(
+      `https://api.duckduckgo.com/?q=${encodeURIComponent(topic)}&format=json&no_html=1&skip_disambig=1`,
+      { signal: AbortSignal.timeout(3500) }
+    );
+    if (ddgRes.ok) {
+      const data = await ddgRes.json();
+      const text = data.AbstractText || data.Answer || data.Definition;
+      if (text) {
+        return text.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
+      }
+    }
+  } catch {
+    // Ignore
+  }
+
+  return null;
+}
+
+function builtInConversationalAnswer(lower, original) {
+  if (/(what time|current time|time is it)/i.test(lower)) {
+    const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return `It is ${t} right now.`;
+  }
+  if (/(what day|today'?s date|what is the date)/i.test(lower)) {
+    const d = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    return `Today is ${d}.`;
+  }
+  if (/(thank you|thanks|appreciate)/i.test(lower)) {
+    return 'You are welcome. Let me know what you need next.';
+  }
+  if (/(who are you|what are you|your name)/i.test(lower)) {
+    return 'I am Main Brain, your personal AI assistant. I manage your 10 automation agents, track your projects, and answer your questions.';
+  }
+  if (/(what can you do|help me|how do you work)/i.test(lower)) {
+    return 'You can ask me general questions, do quick math, check your email, Google Calendar, or Messenger, run your video creation and posting pipeline, or promote your IT portfolio.';
+  }
+  if (/(idea|script|hook|viral|content)/i.test(lower)) {
+    return 'Here is a strong hook: start with a 2-second visual surprise, state the problem in one sentence, and end with a clear call to action. Want me to dispatch your 2D Animation or Affiliate Promo creator?';
+  }
+  if (/(client|freelance|portfolio|hire|website)/i.test(lower)) {
+    return 'To land more IT and web clients fast, showcase a before-and-after project result with a direct email link. Say "promote my IT portfolio" and I will run your Facebook Page promoter.';
+  }
+  return `I heard "${original}". For full open-ended AI answers on any topic, add your free Gemini API key in Settings — or ask me a factual question, math, or any task for your 10 agents.`;
+}
+
+export async function processCommand(rawText, precomputedAiReply = null) {
+  const original = String(rawText || '').trim();
+  if (!original) {
+    return { reply: 'I am listening. What can I help you with?', triggeredAgents: [], action: 'noop' };
+  }
+
+  const cleaned = original
+    .replace(/^(hi|hey|hello|yo|ok|okay|please)?\s*(main\s*brain|brain|jarvis|computer|system)[,:\s]*/i, '')
+    .trim();
+
+  const lower = (cleaned || original).toLowerCase().replace(/[.!?]+$/, '').trim();
+  addLog('You', original, 'user');
+
+  // 1. Pure wake / greeting ("Hi MainBrain", "Hi Brain", "How are you")
+  if (!cleaned || /^(hi|hey|hello|yo|good morning|good afternoon|good evening|are you there|you up|wake up|how are you|what'?s up)$/i.test(lower)) {
+    const reply = `${getGreetingByHour()}. I am awake and listening. What would you like to know or run?`;
+    addLog('Main Brain', reply, 'brain');
+    return { reply, triggeredAgents: [], action: 'wake' };
+  }
+
+  // 2. Full Video Pipeline (Creators FIRST -> then Posters!)
+  if (/(video pipeline|full pipeline|create and post|make videos and post|run creators)/i.test(lower)) {
+    const creators = ['anim2d', 'affil', 'gta6'];
+    const posters = ['tiktok', 'fbreels', 'discord'];
+    const ranCreators = [];
+    const ranPosters = [];
+
+    for (const id of creators) {
+      const a = getAgent(id);
+      if (a && a.is_enabled) {
+        recordAgentRun(id);
+        ranCreators.push(id);
+        addLog(a.name, a.sample_result, 'agent');
+      }
+    }
+    for (const id of posters) {
+      const a = getAgent(id);
+      if (a && a.is_enabled && checkAgentDependencies(id).ok) {
+        recordAgentRun(id);
+        ranPosters.push(id);
+        addLog(a.name, a.sample_result, 'agent');
+      }
+    }
+
+    const reply = `Video pipeline complete. First your ${ranCreators.length} creators finished the 2D animation, affiliate promo, and GTA 6 clips, then your ${ranPosters.length} posters published to TikTok, Facebook Reels, and Discord.`;
+    addLog('Main Brain', reply, 'brain');
+    return { reply, triggeredAgents: [...ranCreators, ...ranPosters], action: 'pipeline' };
+  }
+
+  // 3. Project progress query
+  if (/(my progress|project progress|my projects|how are my projects|update me)/i.test(lower)) {
+    const projects = getProjects();
+    const active = projects.filter((p) => p.stage !== 'completed');
+    if (!active.length) {
+      const reply = 'All your projects are 100 percent complete.';
+      addLog('Main Brain', reply, 'brain');
+      return { reply, triggeredAgents: [], action: 'progress' };
+    }
+    const top = active[0];
+    const reply = `You have ${active.length} active project${active.length === 1 ? '' : 's'}. "${top.title}" is at ${top.progress} percent. ${top.current_update}`;
+    addLog('Main Brain', reply, 'brain');
+    return { reply, triggeredAgents: top.assigned_agents, action: 'progress' };
+  }
+
+  // 4. Create new project
+  const projMatch = (cleaned || original).match(/^(?:start|create|add|new|launch|build|request)\s+(?:a\s+)?(?:new\s+)?(?:project|task|mission|campaign)\s*(?:called|named|for|about|:)?\s*(.+)/i);
+  if (projMatch && projMatch[1]) {
+    const title = projMatch[1].trim();
+    const assigned = pickAgentsForRequest(title);
+    const names = assigned.map((id) => getAgent(id)?.short_name || id);
+    const project = createProject({
+      title,
+      assigned_agents: assigned,
+      stage: 'in_progress',
+      progress: 20,
+      current_update: `${names.join(', ')} assigned to "${title}".`
+    });
+    const reply = `Created project "${title}" and assigned it to ${names.join(' and ')}.`;
+    addLog('Main Brain', reply, 'brain');
+    return { reply, triggeredAgents: assigned, projectId: project.id, action: 'create_project' };
+  }
+
+  // 5. Morning brief (Email + Google Calendar + Messenger)
+  if (/\b(morning brief|morning briefing|brief me|inbox summary)\b/.test(lower)) {
+    const targets = ['email', 'gcal', 'messenger'];
+    const executed = [];
+    const summaries = [];
+    for (const id of targets) {
+      const a = getAgent(id);
+      if (a && a.is_enabled) {
+        recordAgentRun(id);
+        executed.push(id);
+        addLog(a.name, a.sample_result, 'agent');
+        summaries.push(`${a.short_name}: ${a.sample_result}`);
+      }
+    }
+    const reply = executed.length ? `Morning briefing ready. ${summaries.join(' ')}` : 'Your inbox, calendar, and Messenger agents are turned off.';
+    addLog('Main Brain', `Dispatched briefing to ${executed.length} agents.`, 'brain');
+    return { reply, triggeredAgents: executed, action: 'brief' };
+  }
+
+  // 6. Toggle agents on/off
+  if (/\b(turn|switch|power|enable|disable)\b/.test(lower) && /\b(on|off|enable|disable)\b/.test(lower)) {
+    const turningOff = /\b(off|disable)\b/.test(lower);
+    if (/\b(all|everyone|everything)\b/.test(lower)) {
+      const agents = getAgents();
+      agents.forEach((a) => toggleAgent(a.id, !turningOff));
+      const reply = turningOff ? 'Turned all 10 agents off.' : 'Turned all 10 agents on.';
+      addLog('Main Brain', reply, 'brain');
+      return { reply, triggeredAgents: turningOff ? [] : agents.map((a) => a.id), action: 'toggle_all' };
+    }
+    const mentioned = findMentionedAgents(lower);
+    if (mentioned.length) {
+      const names = mentioned.map((id) => toggleAgent(id, !turningOff)?.name).filter(Boolean);
+      const reply = `${names.join(' and ')} ${turningOff ? 'turned off' : 'turned on'}.`;
+      addLog('Main Brain', reply, 'brain');
+      return { reply, triggeredAgents: turningOff ? [] : mentioned, action: 'toggle' };
+    }
+  }
+
+  // 7. Approve / Post queue
+  if (/\b(approve all|approve drafts)\b/.test(lower)) {
+    const drafts = getQueue().filter((q) => q.status === 'draft');
+    drafts.forEach((item) => updateQueueItem(item.id, { status: 'ready' }));
+    const reply = drafts.length ? `Approved ${drafts.length} draft${drafts.length === 1 ? '' : 's'}.` : 'No pending drafts to approve.';
+    addLog('Main Brain', reply, 'brain');
+    return { reply, triggeredAgents: [], action: 'approve' };
+  }
+
+  if (/\b(post approved|publish approved|post all approved)\b/.test(lower)) {
+    const ready = getQueue().filter((q) => q.status === 'ready' && q.platforms.length > 0);
+    ready.forEach((item) => updateQueueItem(item.id, { status: 'posted' }));
+    incrementTotalRuns(ready.length);
+    const reply = ready.length ? `Published ${ready.length} approved item${ready.length === 1 ? '' : 's'}.` : 'Nothing is approved yet.';
+    addLog('Main Brain', reply, 'brain');
+    return { reply, triggeredAgents: ['tiktok', 'fbreels', 'discord'], action: 'post' };
+  }
+
+  // 8. Action verb + mentioned agent (only trigger agent when user is asking to run/check/create/post, not asking general trivia)
+  const isActionIntent = /\b(run|check|summarize|create|make|cut|post|publish|promote|open|start|send|manage|reply|handle|do)\b/i.test(lower);
+  const mentioned = findMentionedAgents(lower);
+  if (mentioned.length && (isActionIntent || lower.split(/\s+/).length <= 4)) {
+    const sorted = [...mentioned].sort((a, b) => (getAgent(a)?.depends_on?.length || 0) - (getAgent(b)?.depends_on?.length || 0));
+    const executed = [];
+    const blocked = [];
+    const disabled = [];
+    const results = [];
+
+    for (const id of sorted) {
+      const a = getAgent(id);
+      if (!a) continue;
+      if (!a.is_enabled) {
+        disabled.push(a.name);
+        continue;
+      }
+      const depCheck = checkAgentDependencies(id);
+      if (!depCheck.ok) {
+        blocked.push(depCheck.error);
+        addLog('Main Brain', depCheck.error, 'warn');
+        continue;
+      }
+      recordAgentRun(id);
+      executed.push(id);
+      addLog(a.name, a.sample_result, 'agent');
+      results.push(`${a.name}: ${a.sample_result}`);
+    }
+
+    const parts = [];
+    if (results.length) parts.push(results.join(' '));
+    if (blocked.length) parts.push(blocked.join(' '));
+    if (disabled.length) parts.push(`${disabled.join(' and ')} turned off.`);
+    const reply = parts.join(' ');
+    return { reply, triggeredAgents: executed, action: blocked.length && !executed.length ? 'blocked' : 'run' };
+  }
+
+  // 9. Math solver
+  const mathAns = trySolveMath(cleaned || original);
+  if (mathAns) {
+    addLog('Main Brain', mathAns, 'brain');
+    return { reply: mathAns, triggeredAgents: [], action: 'answer' };
+  }
+
+  // 10. Full AI Answer via Gemini API (reuse precomputed single-call reply if already generated!)
+  const geminiAns = precomputedAiReply || (await askGemini(cleaned || original));
+  if (geminiAns) {
+    addLog('Main Brain', geminiAns, 'brain');
+    return { reply: geminiAns, triggeredAgents: [], action: 'ai_answer' };
+  }
+
+  // 11. Free Live Knowledge Lookup (Wikipedia / DuckDuckGo) for factual questions
+  const wikiAns = await askLiveKnowledge(cleaned || original);
+  if (wikiAns) {
+    addLog('Main Brain', wikiAns, 'brain');
+    return { reply: wikiAns, triggeredAgents: [], action: 'knowledge_answer' };
+  }
+
+  // 12. Built-in conversational advisor
+  const fallback = builtInConversationalAnswer(lower, original);
+  addLog('Main Brain', fallback, 'brain');
+  return { reply: fallback, triggeredAgents: [], action: 'chat' };
+}

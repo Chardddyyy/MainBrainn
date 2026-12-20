@@ -1,0 +1,39 @@
+async function request(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export const api = {
+  getState: () => request('/api/state'),
+  sendCommand: (text) => request('/api/command', { method: 'POST', body: JSON.stringify({ text }) }),
+  sendVoiceAudio: (audioBase64, mimeType, mode = 'awake', signal = undefined) =>
+    request('/api/voice', { method: 'POST', body: JSON.stringify({ audioBase64, mimeType, mode }), signal }),
+  toggleAgent: (id, is_enabled) =>
+    request(`/api/agents/${encodeURIComponent(id)}/toggle`, {
+      method: 'POST',
+      body: JSON.stringify(typeof is_enabled === 'boolean' ? { is_enabled } : {})
+    }),
+  runAgent: (id) => request(`/api/agents/${encodeURIComponent(id)}/run`, { method: 'POST' }),
+  addQueueItem: (title, platforms = ['Facebook Reels']) =>
+    request('/api/queue', { method: 'POST', body: JSON.stringify({ title, platforms }) }),
+  updateQueueItem: (id, patch) =>
+    request(`/api/queue/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteQueueItem: (id) => request(`/api/queue/${id}`, { method: 'DELETE' }),
+  updateSettings: (patch) =>
+    request('/api/settings', { method: 'PATCH', body: JSON.stringify(patch) }),
+  createProject: (title, assigned_agents) =>
+    request('/api/projects', { method: 'POST', body: JSON.stringify({ title, assigned_agents }) }),
+  updateProject: (id, patch) =>
+    request(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteProject: (id) => request(`/api/projects/${id}`, { method: 'DELETE' })
+};

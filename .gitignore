@@ -1,0 +1,19 @@
+# Secrets & environment variables (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Local SQLite database & user data (may contain saved API keys and personal logs)
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+
+# Dependencies
+node_modules/
+
+# OS & Logs
+.DS_Store
+*.log
+npm-debug.log*

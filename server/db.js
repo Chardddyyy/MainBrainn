@@ -1,0 +1,539 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.resolve(__dirname, '../data');
+const DB_PATH = path.join(DATA_DIR, 'mainbrain.db');
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+export const db = new DatabaseSync(DB_PATH);
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE IF NOT EXISTS agents (
+    id TEXT PRIMARY KEY,
+    group_name TEXT NOT NULL,
+    name TEXT NOT NULL,
+    short_name TEXT NOT NULL,
+    job TEXT NOT NULL,
+    need TEXT NOT NULL,
+    sample_result TEXT NOT NULL,
+    shell INTEGER NOT NULL DEFAULT 1,
+    color TEXT NOT NULL DEFAULT '#38e8ff',
+    depends_on TEXT NOT NULL DEFAULT '[]',
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    run_count INTEGER NOT NULL DEFAULT 0,
+    last_run_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS queue_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft',
+    platforms TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS activity_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor TEXT NOT NULL,
+    message TEXT NOT NULL,
+    level TEXT NOT NULL DEFAULT 'info',
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    assigned_agents TEXT NOT NULL DEFAULT '[]',
+    stage TEXT NOT NULL DEFAULT 'queued',
+    progress INTEGER NOT NULL DEFAULT 0,
+    current_update TEXT NOT NULL DEFAULT 'Waiting for AI dispatch...',
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+`);
+
+// Safe migration: ensure depends_on column exists on older DB files
+try {
+  db.exec(`ALTER TABLE agents ADD COLUMN depends_on TEXT NOT NULL DEFAULT '[]'`);
+} catch {
+  // Column already exists
+}
+
+const SEED_AGENTS = [
+  // Shell 1: Video & Content Creation Studio
+  {
+    id: 'anim2d',
+    group_name: 'Video & Content Studio',
+    name: '2D Animation Story Creator',
+    short_name: '2D Animation',
+    job: 'Creates 2D animated story videos with scenes, voiceover timing, and captions.',
+    need: 'Video tool',
+    sample_result: 'Rendered 2D animated story video (6 scenes, 45s) ready for Facebook Reels & Discord.',
+    shell: 1,
+    color: '#a78bfa',
+    depends_on: []
+  },
+  {
+    id: 'affil',
+    group_name: 'Video & Content Studio',
+    name: 'Affiliate Promo Creator',
+    short_name: 'Affiliate Promo',
+    job: 'Creates product affiliate promotion videos with hooks and tracking links.',
+    need: 'None',
+    sample_result: 'Produced high-converting affiliate promo video with product link ready for TikTok, Reels & Discord.',
+    shell: 1,
+    color: '#f472b6',
+    depends_on: []
+  },
+  {
+    id: 'gta6',
+    group_name: 'Video & Content Studio',
+    name: 'GTA 6 Video Clipper',
+    short_name: 'GTA 6 Clipper',
+    job: 'Cuts viral GTA 6 highlight clips with dynamic captions and hype pacing.',
+    need: 'Video tool',
+    sample_result: 'Cut 3 viral GTA 6 highlight clips (9:16 vertical) ready for Facebook Reels & Discord.',
+    shell: 1,
+    color: '#fb923c',
+    depends_on: []
+  },
+
+  // Shell 2: Posting & Client Acquisition (Publishers wait for Creators!)
+  {
+    id: 'tiktok',
+    group_name: 'Posting & Growth Desk',
+    name: 'TikTok Affiliate Poster',
+    short_name: 'TikTok Poster',
+    job: 'Posts finished affiliate promo videos to TikTok after Affiliate Promo Creator finishes.',
+    need: 'TikTok',
+    sample_result: 'Published finished affiliate promo video to TikTok with product basket tag.',
+    shell: 2,
+    color: '#34d399',
+    depends_on: ['affil']
+  },
+  {
+    id: 'fbreels',
+    group_name: 'Posting & Growth Desk',
+    name: 'Facebook Reels Poster',
+    short_name: 'FB Reels',
+    job: 'Posts completed 2D stories, affiliate videos, and GTA 6 clips to Facebook Reels.',
+    need: 'Facebook',
+    sample_result: 'Published completed video to Facebook Reels with optimized reach hashtags.',
+    shell: 2,
+    color: '#2dd4bf',
+    depends_on: ['anim2d', 'affil', 'gta6']
+  },
+  {
+    id: 'discord',
+    group_name: 'Posting & Growth Desk',
+    name: 'Discord Poster',
+    short_name: 'Discord Poster',
+    job: 'Posts finished videos & affiliate drops to Discord only after creators finish their tasks.',
+    need: 'Discord',
+    sample_result: 'Posted newly completed video & affiliate drop to your Discord announcement channel.',
+    shell: 2,
+    color: '#818cf8',
+    depends_on: ['anim2d', 'affil', 'gta6']
+  },
+  {
+    id: 'fbpage',
+    group_name: 'Posting & Growth Desk',
+    name: 'IT Portfolio & FB Page Promoter',
+    short_name: 'IT FB Promoter',
+    job: 'Posts your IT skills & portfolio on your Facebook Page and business/IT pages so clients email you.',
+    need: 'Facebook',
+    sample_result: 'Posted portfolio showcase across your FB Page & 12 IT/business pages with your contact email.',
+    shell: 2,
+    color: '#fbbf24',
+    depends_on: []
+  },
+
+  // Shell 3: Inbox, Calendar & Messenger Automation
+  {
+    id: 'email',
+    group_name: 'Inbox, Schedule & Comms',
+    name: 'Priority Email Manager',
+    short_name: 'Email Manager',
+    job: 'Summarizes everything you need from your email and prioritizes messages needing a reply.',
+    need: 'Gmail',
+    sample_result: '14 emails scanned: 3 URGENT client inquiries prioritized for reply, 1 invoice, 10 low priority.',
+    shell: 3,
+    color: '#38e8ff',
+    depends_on: []
+  },
+  {
+    id: 'gcal',
+    group_name: 'Inbox, Schedule & Comms',
+    name: 'Google Calendar Summarizer',
+    short_name: 'Google Calendar',
+    job: 'Summarizes your daily and weekly schedule from Google Calendar and spots time clashes.',
+    need: 'Google Calendar',
+    sample_result: 'Today: 3 meetings & 1 client call at 3:00 PM. Tomorrow 10:00 AM and 10:30 AM overlap.',
+    shell: 3,
+    color: '#60a5fa',
+    depends_on: []
+  },
+  {
+    id: 'messenger',
+    group_name: 'Inbox, Schedule & Comms',
+    name: 'Messenger Auto-Responder',
+    short_name: 'Messenger AI',
+    job: 'Summarizes all Messenger chats and automatically sends replies to incoming messages every time.',
+    need: 'Messenger',
+    sample_result: 'Summarized 9 Messenger threads and auto-replied to 4 new client/follower messages.',
+    shell: 3,
+    color: '#c084fc',
+    depends_on: []
+  }
+];
+
+const SEED_QUEUE = [
+  {
+    title: 'IT Portfolio Showcase: "Need a Website or IT System? View my portfolio & email me!"',
+    created_by: 'fbpage',
+    status: 'draft',
+    platforms: ['Facebook Page', 'IT & Business Pages']
+  }
+];
+
+const SEED_PROJECTS = [
+  {
+    title: 'Affiliate Video → TikTok, Reels & Discord Pipeline',
+    assigned_agents: ['affil', 'tiktok', 'fbreels', 'discord'],
+    stage: 'queued',
+    progress: 15,
+    current_update: 'Step 1: Affiliate Promo Creator must finish the video before TikTok, Reels & Discord can post.'
+  },
+  {
+    title: 'GTA 6 Viral Clips & 2D Animation Story Drop',
+    assigned_agents: ['anim2d', 'gta6', 'fbreels', 'discord'],
+    stage: 'in_progress',
+    progress: 35,
+    current_update: '2D Animation Story Creator & GTA 6 Clipper are preparing videos for Reels & Discord.'
+  },
+  {
+    title: 'IT Portfolio Outreach & Client Inbox Triage',
+    assigned_agents: ['fbpage', 'email', 'gcal', 'messenger'],
+    stage: 'in_progress',
+    progress: 50,
+    current_update: 'Promoting portfolio on IT/business FB pages while prioritizing client emails & Messenger auto-replies.'
+  }
+];
+
+function seedOrUpgradeRoster() {
+  const hasNewRoster = db.prepare("SELECT COUNT(*) AS c FROM agents WHERE id = 'gta6'").get().c > 0;
+  if (!hasNewRoster) {
+    // Upgrade cleanly from older sample roster to the user's exact 10-agent roster
+    db.exec('DELETE FROM agents; DELETE FROM queue_items; DELETE FROM projects; DELETE FROM activity_logs;');
+    setSetting('total_runs', '0');
+
+    const insertAgent = db.prepare(`
+      INSERT INTO agents (id, group_name, name, short_name, job, need, sample_result, shell, color, depends_on)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const a of SEED_AGENTS) {
+      insertAgent.run(
+        a.id,
+        a.group_name,
+        a.name,
+        a.short_name,
+        a.job,
+        a.need,
+        a.sample_result,
+        a.shell,
+        a.color,
+        JSON.stringify(a.depends_on)
+      );
+    }
+
+    const insertQueue = db.prepare(`
+      INSERT INTO queue_items (title, created_by, status, platforms)
+      VALUES (?, ?, ?, ?)
+    `);
+    for (const q of SEED_QUEUE) {
+      insertQueue.run(q.title, q.created_by, q.status, JSON.stringify(q.platforms));
+    }
+
+    const insertProj = db.prepare(`
+      INSERT INTO projects (title, assigned_agents, stage, progress, current_update)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    for (const p of SEED_PROJECTS) {
+      insertProj.run(p.title, JSON.stringify(p.assigned_agents), p.stage, p.progress, p.current_update);
+    }
+
+    addLog(
+      'Main Brain',
+      '10 custom AI robots synchronized. Posting agents (TikTok, FB Reels, Discord) will wait until creators finish their videos.',
+      'system'
+    );
+  }
+
+  const settingCount = db.prepare('SELECT COUNT(*) AS c FROM settings').get().c;
+  if (settingCount === 0) {
+    setSetting('voice_enabled', 'true');
+    setSetting('continuous_mode', 'false');
+    setSetting('total_runs', '0');
+  }
+  if (!getSetting('elevenlabs_voice_id')) {
+    setSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh');
+  }
+}
+
+export function getSetting(key, fallback = null) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+
+export function setSetting(key, value) {
+  db.prepare(`
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `).run(key, String(value));
+}
+
+export function incrementTotalRuns(delta = 1) {
+  const current = parseInt(getSetting('total_runs', '0'), 10) || 0;
+  setSetting('total_runs', String(current + delta));
+  return current + delta;
+}
+
+export function addLog(actor, message, level = 'info') {
+  const stmt = db.prepare(`
+    INSERT INTO activity_logs (actor, message, level)
+    VALUES (?, ?, ?)
+  `);
+  const res = stmt.run(actor, message, level);
+  return db.prepare('SELECT * FROM activity_logs WHERE id = ?').get(res.lastInsertRowid);
+}
+
+function hydrateAgent(row) {
+  if (!row) return null;
+  const depends_on = safeJsonParse(row.depends_on, []);
+  return {
+    ...row,
+    is_enabled: Boolean(row.is_enabled),
+    depends_on
+  };
+}
+
+export function getAgents() {
+  const agents = db.prepare('SELECT * FROM agents ORDER BY shell ASC, rowid ASC').all().map(hydrateAgent);
+  const byId = new Map(agents.map(a => [a.id, a]));
+  return agents.map(a => {
+    const waitingFor = a.depends_on.length
+      ? !a.depends_on.some(depId => (byId.get(depId)?.run_count || 0) > 0)
+      : false;
+    return { ...a, waiting_for_creators: waitingFor };
+  });
+}
+
+export function getAgent(id) {
+  const all = getAgents();
+  return all.find(a => a.id === id) || null;
+}
+
+export function checkAgentDependencies(id) {
+  const agent = getAgent(id);
+  if (!agent) return { ok: false, error: 'Agent not found' };
+  if (!agent.depends_on.length) return { ok: true, agent };
+
+  const creators = agent.depends_on.map(depId => getAgent(depId)).filter(Boolean);
+  const completedCreators = creators.filter(c => c.run_count > 0);
+  if (completedCreators.length === 0) {
+    const names = creators.map(c => c.name).join(' or ');
+    return {
+      ok: false,
+      blocked: true,
+      requiredIds: agent.depends_on,
+      error: `${agent.name} cannot post yet. Waiting for ${names} to finish creating a video first.`
+    };
+  }
+  return { ok: true, agent, readyFrom: completedCreators.map(c => c.name) };
+}
+
+export function toggleAgent(id, forceState = null) {
+  const agent = getAgent(id);
+  if (!agent) return null;
+  const nextState = forceState === null ? !agent.is_enabled : Boolean(forceState);
+  db.prepare('UPDATE agents SET is_enabled = ? WHERE id = ?').run(nextState ? 1 : 0, id);
+  return getAgent(id);
+}
+
+export function recordAgentRun(id) {
+  const agent = getAgent(id);
+  if (!agent) return null;
+  const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  db.prepare('UPDATE agents SET run_count = run_count + 1, last_run_at = ? WHERE id = ?').run(nowStr, id);
+  incrementTotalRuns(1);
+
+  let createdDraft = null;
+  if (id === 'anim2d') {
+    createdDraft = createQueueItem({
+      title: '2D Animation Story Video: "The Midnight Legend" (6 scenes, ready to post)',
+      created_by: 'anim2d',
+      platforms: ['Facebook Reels', 'Discord']
+    });
+  } else if (id === 'affil') {
+    createdDraft = createQueueItem({
+      title: 'Affiliate Promo Video: Top Gadget Deal + Affiliate Link (ready for TikTok/Reels/Discord)',
+      created_by: 'affil',
+      platforms: ['TikTok', 'Facebook Reels', 'Discord']
+    });
+  } else if (id === 'gta6') {
+    createdDraft = createQueueItem({
+      title: 'GTA 6 Viral Highlight Clip: Vice City Stunt Edit (9:16 vertical, ready to post)',
+      created_by: 'gta6',
+      platforms: ['Facebook Reels', 'Discord']
+    });
+  } else if (id === 'fbpage') {
+    createdDraft = createQueueItem({
+      title: 'IT Portfolio Post: "Web & Software Dev available — view portfolio & email me for a quote"',
+      created_by: 'fbpage',
+      platforms: ['Facebook Page', 'IT & Business Pages']
+    });
+  }
+
+  return { agent: getAgent(id), createdDraft };
+}
+
+export function getQueue() {
+  return db.prepare('SELECT * FROM queue_items ORDER BY id DESC').all().map(row => ({
+    ...row,
+    platforms: safeJsonParse(row.platforms, [])
+  }));
+}
+
+export function getQueueItem(id) {
+  const row = db.prepare('SELECT * FROM queue_items WHERE id = ?').get(id);
+  if (!row) return null;
+  return { ...row, platforms: safeJsonParse(row.platforms, []) };
+}
+
+export function createQueueItem({ title, created_by = 'affil', platforms = ['TikTok'] }) {
+  const stmt = db.prepare(`
+    INSERT INTO queue_items (title, created_by, status, platforms)
+    VALUES (?, ?, 'draft', ?)
+  `);
+  const res = stmt.run(title, created_by, JSON.stringify(platforms));
+  return getQueueItem(res.lastInsertRowid);
+}
+
+export function updateQueueItem(id, { status, platforms, title }) {
+  const existing = getQueueItem(id);
+  if (!existing) return null;
+  const nextStatus = status ?? existing.status;
+  const nextPlatforms = platforms ?? existing.platforms;
+  const nextTitle = title ?? existing.title;
+  db.prepare(`
+    UPDATE queue_items
+    SET title = ?, status = ?, platforms = ?, updated_at = datetime('now', 'localtime')
+    WHERE id = ?
+  `).run(nextTitle, nextStatus, JSON.stringify(nextPlatforms), id);
+  return getQueueItem(id);
+}
+
+export function deleteQueueItem(id) {
+  const res = db.prepare('DELETE FROM queue_items WHERE id = ?').run(id);
+  return res.changes > 0;
+}
+
+export function getLogs(limit = 50) {
+  return db.prepare('SELECT * FROM activity_logs ORDER BY id DESC LIMIT ?').all(limit);
+}
+
+export function getProjects() {
+  return db.prepare('SELECT * FROM projects ORDER BY id DESC').all().map(row => ({
+    ...row,
+    assigned_agents: safeJsonParse(row.assigned_agents, [])
+  }));
+}
+
+export function getProject(id) {
+  const row = db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
+  if (!row) return null;
+  return { ...row, assigned_agents: safeJsonParse(row.assigned_agents, []) };
+}
+
+export function createProject({
+  title,
+  assigned_agents = ['affil', 'tiktok'],
+  stage = 'in_progress',
+  progress = 15,
+  current_update = 'Main Brain assigned your request to the 3D AI team.'
+}) {
+  const stmt = db.prepare(`
+    INSERT INTO projects (title, assigned_agents, stage, progress, current_update)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const res = stmt.run(title, JSON.stringify(assigned_agents), stage, progress, current_update);
+  return getProject(res.lastInsertRowid);
+}
+
+export function updateProject(id, { title, assigned_agents, stage, progress, current_update }) {
+  const existing = getProject(id);
+  if (!existing) return null;
+  const nextTitle = title ?? existing.title;
+  const nextAgents = assigned_agents ?? existing.assigned_agents;
+  const nextStage = stage ?? existing.stage;
+  const nextProgress = typeof progress === 'number' ? Math.max(0, Math.min(100, Math.round(progress))) : existing.progress;
+  const nextUpdate = current_update ?? existing.current_update;
+
+  db.prepare(`
+    UPDATE projects
+    SET title = ?, assigned_agents = ?, stage = ?, progress = ?, current_update = ?, updated_at = datetime('now', 'localtime')
+    WHERE id = ?
+  `).run(nextTitle, JSON.stringify(nextAgents), nextStage, nextProgress, nextUpdate, id);
+  return getProject(id);
+}
+
+export function deleteProject(id) {
+  const res = db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+  return res.changes > 0;
+}
+
+export function getFullState() {
+  const agents = getAgents();
+  const queue = getQueue();
+  const logs = getLogs(50);
+  const projects = getProjects();
+  const settings = {
+    voice_enabled: getSetting('voice_enabled', 'true') === 'true',
+    continuous_mode: getSetting('continuous_mode', 'false') === 'true',
+    elevenlabs_voice_id: getSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh'),
+    elevenlabs_configured: Boolean(process.env.ELEVENLABS_API_KEY || getSetting('elevenlabs_api_key', '')),
+    gemini_configured: Boolean(process.env.GEMINI_API_KEY || getSetting('gemini_api_key', ''))
+  };
+  const stats = {
+    activeAgents: agents.filter(a => a.is_enabled).length,
+    totalAgents: agents.length,
+    totalRuns: parseInt(getSetting('total_runs', '0'), 10) || 0,
+    waitingQueue: queue.filter(q => q.status !== 'posted').length,
+    activeProjects: projects.filter(p => p.stage !== 'completed').length
+  };
+  return { agents, queue, logs, projects, settings, stats };
+}
+
+function safeJsonParse(str, fallback) {
+  try {
+    return JSON.parse(str);
+  } catch {
+    return fallback;
+  }
+}
+
+seedOrUpgradeRoster();
