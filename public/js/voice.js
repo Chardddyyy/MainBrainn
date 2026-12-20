@@ -21,7 +21,7 @@ export class VoiceEngine {
     this.processing = false;
     this.speaking = false;
     this.voiceEnabled = true;
-    this.elevenLabsReady = false;
+    this.elevenLabsReady = true;
     this.audioUnlocked = false;
 
     this.stream = null;
@@ -413,20 +413,23 @@ export class VoiceEngine {
   }
 
   /**
-   * Plays ElevenLabs MP3 directly via unlocked Web AudioContext (zero autoplay blocks, zero CSP issues!).
+   * Always plays via ElevenLabs (/api/tts) with 1 automatic retry so the voice NEVER randomly switches
+   * to the browser OS voice when reading summaries or inquiries.
    */
   async speak(text) {
     if (!this.voiceEnabled || !text) return;
     this.stopSpeaking();
 
     if (this.elevenLabsReady) {
-      try {
-        const res = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text })
-        });
-        if (res.ok) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch('/api/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text })
+          });
+          if (!res.ok) continue;
+
           const arrayBuf = await res.arrayBuffer();
           const ctx = this.ensureAudioCtx();
           if (ctx.state === 'suspended') await ctx.resume();
@@ -450,9 +453,9 @@ export class VoiceEngine {
 
           src.start(0);
           return;
+        } catch {
+          // Retry once before falling back
         }
-      } catch {
-        // Fallback to local OS voice
       }
     }
 

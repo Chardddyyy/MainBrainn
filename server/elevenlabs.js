@@ -21,7 +21,7 @@ export function createElevenLabsClient(overrideApiKey = '') {
 
 export async function synthesizeSpeechStream({ text, voiceId = 'NoLUBf40dkvyOmP4uxfh', overrideApiKey = '' }) {
   const client = createElevenLabsClient(overrideApiKey);
-  const cleanText = String(text || '').trim().slice(0, 600);
+  const cleanText = String(text || '').trim().slice(0, 1500);
 
   try {
     const webStream = await client.textToSpeech.convert(voiceId, {
@@ -31,9 +31,9 @@ export async function synthesizeSpeechStream({ text, voiceId = 'NoLUBf40dkvyOmP4
     });
     return { stream: Readable.fromWeb(webStream), voiceUsed: voiceId };
   } catch (err) {
-    // Free plans cannot use Voice Library voices (HTTP 402); fall back seamlessly to pre-made George voice
+    // Free plans cannot use Voice Library voices (HTTP 402); use ElevenLabs pre-made George consistently
     const status = err?.statusCode || err?.status;
-    if (status === 402 && voiceId !== FALLBACK_PREMADE_VOICE) {
+    if ((status === 402 || status === 404) && voiceId !== FALLBACK_PREMADE_VOICE) {
       const webStream = await client.textToSpeech.convert(FALLBACK_PREMADE_VOICE, {
         text: cleanText,
         modelId: 'eleven_flash_v2_5',
