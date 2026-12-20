@@ -10,7 +10,7 @@ const H = 680;
 
 const ROOMS = {
   briefing: {
-    x: 18, y: 18, w: 230, h: 196, label: 'BRIEFING ROOM', floor: '#1f222b', accent: '#64748b',
+    x: 18, y: 18, w: 230, h: 196, label: 'WATCHING ROOM', floor: '#1d202b', accent: '#60a5fa',
     doorSide: 'bottom', doorPos: 132, doorW: 36,
     doorIn: { x: 132, y: 196 }, doorOut: { x: 132, y: 232 }, hub: 'upper'
   },
@@ -35,14 +35,14 @@ const ROOMS = {
     doorIn: { x: 576, y: 356 }, doorOut: { x: 524, y: 356 }, hub: 'mid'
   },
   lounge: {
-    x: 18, y: 496, w: 218, h: 166, label: 'GAMING & WATCHING', floor: '#21232d', accent: '#f472b6',
+    x: 18, y: 496, w: 218, h: 166, label: 'GAMING ROOM', floor: '#212230', accent: '#f472b6',
     doorSide: 'top', doorPos: 148, doorW: 36,
     doorIn: { x: 148, y: 516 }, doorOut: { x: 148, y: 478 }, hub: 'lower'
   },
   pantry: {
-    x: 254, y: 496, w: 240, h: 166, label: 'PANTRY & DINING', floor: '#222530', accent: '#fbbf24',
-    doorSide: 'top', doorPos: 374, doorW: 38,
-    doorIn: { x: 374, y: 516 }, doorOut: { x: 374, y: 478 }, hub: 'lower'
+    x: 254, y: 496, w: 252, h: 166, label: 'DINING & PANTRY', floor: '#222530', accent: '#fbbf24',
+    doorSide: 'top', doorPos: 380, doorW: 38,
+    doorIn: { x: 380, y: 516 }, doorOut: { x: 380, y: 478 }, hub: 'lower'
   },
   server: {
     x: 796, y: 574, w: 298, h: 88, label: 'SERVER & COMMS', floor: '#171a23', accent: '#c084fc',
@@ -85,16 +85,23 @@ const AGENT_STATIONS = {
   messenger: { room: 'server',      x: 924, y: 634, facing: -Math.PI / 2 }
 };
 
+// Dedicated non-overlapping seats spread evenly across Watching Room, Gaming Room, and Dining & Pantry
 const HANGOUTS = [
-  { room: 'lounge',   x: 82,  y: 552, facing: Math.PI / 2,  activity: 'Gaming' },
-  { room: 'lounge',   x: 138, y: 552, facing: Math.PI / 2,  activity: 'Gaming' },
-  { room: 'lounge',   x: 114, y: 610, facing: -Math.PI / 2, activity: 'Watching' },
-  { room: 'pantry',   x: 334, y: 632, facing: -Math.PI / 2, activity: 'Eating' },
-  { room: 'pantry',   x: 368, y: 632, facing: -Math.PI / 2, activity: 'Eating' },
-  { room: 'pantry',   x: 402, y: 632, facing: -Math.PI / 2, activity: 'Coffee' },
-  { room: 'pantry',   x: 334, y: 552, facing: -Math.PI / 2, activity: 'Coffee' },
+  // Gaming Room (Bottom-Left) — 3 distinct seats
+  { room: 'lounge',   x: 74,  y: 552, facing: Math.PI / 2,  activity: 'Gaming' },
+  { room: 'lounge',   x: 118, y: 552, facing: Math.PI / 2,  activity: 'Gaming' },
+  { room: 'lounge',   x: 162, y: 552, facing: Math.PI / 2,  activity: 'Gaming' },
+  // Watching Room (Top-Left Theater) — 4 distinct theater seats
+  { room: 'briefing', x: 64,  y: 104, facing: -Math.PI / 2, activity: 'Watching' },
   { room: 'briefing', x: 108, y: 104, facing: -Math.PI / 2, activity: 'Watching' },
-  { room: 'briefing', x: 152, y: 142, facing: -Math.PI / 2, activity: 'Watching' }
+  { room: 'briefing', x: 152, y: 142, facing: -Math.PI / 2, activity: 'Watching' },
+  { room: 'briefing', x: 196, y: 142, facing: -Math.PI / 2, activity: 'Watching' },
+  // Dining & Pantry (Bottom-Center) — 5 distinct eating/coffee spots
+  { room: 'pantry',   x: 316, y: 636, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 356, y: 636, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 396, y: 636, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 436, y: 636, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 334, y: 552, facing: -Math.PI / 2, activity: 'Coffee' }
 ];
 
 const SPECIALIST_LOOKS = {
@@ -335,16 +342,19 @@ export class VisualOffice {
       this.drawRoomWithDoor(ctx, r);
     }
 
-    // 1. BRIEFING ROOM
-    ctx.fillStyle = '#e5e7eb';
-    ctx.fillRect(72, 32, 122, 10);
+    // 1. WATCHING ROOM (Top-Left Cinema Theater with live movie screen & 8 theater seats)
+    const movieHue = (t * 32 + 190) % 360;
+    ctx.fillStyle = '#0a0f1e';
+    ctx.fillRect(62, 30, 142, 14);
+    ctx.fillStyle = `hsla(${movieHue}, 75%, 62%, 0.8)`;
+    ctx.fillRect(66, 33, 134, 8);
     ctx.fillStyle = '#334155';
-    ctx.fillRect(126, 54, 14, 14);
-    const projGrad = ctx.createLinearGradient(133, 62, 133, 36);
-    projGrad.addColorStop(0, 'rgba(147, 197, 253, 0.25)');
+    ctx.fillRect(126, 56, 14, 14);
+    const projGrad = ctx.createLinearGradient(133, 62, 133, 38);
+    projGrad.addColorStop(0, `hsla(${movieHue}, 80%, 65%, 0.25)`);
     projGrad.addColorStop(1, 'rgba(147, 197, 253, 0.02)');
     ctx.fillStyle = projGrad;
-    ctx.beginPath(); ctx.moveTo(133, 60); ctx.lineTo(76, 42); ctx.lineTo(190, 42); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(133, 60); ctx.lineTo(66, 44); ctx.lineTo(200, 44); ctx.closePath(); ctx.fill();
     for (let row = 0; row < 2; row++) {
       for (let col = 0; col < 4; col++) this.drawChair(ctx, 64 + col * 44, 104 + row * 38);
     }
@@ -413,55 +423,52 @@ export class VisualOffice {
     // 5. HYPER-REALISTIC COMMAND CENTER (Live Moving Analytics, Radar Sweep & Data Arcs!)
     this.drawCommandCenterAnalytics(ctx, t);
 
-    // 6. GAMING & WATCHING ROOM (Bottom-Left — Big Animated Gaming/Cinema TV + Sofa + Console!)
+    // 6. GAMING ROOM (Bottom-Left — Dedicated Console & Esports Setup!)
     ctx.fillStyle = '#282236';
-    ctx.fillRect(42, 562, 152, 82); // Rug
-    // Plush couch facing bottom TV
-    this.drawDropShadow(ctx, 56, 524, 122, 30);
+    ctx.fillRect(42, 562, 152, 82);
+    this.drawDropShadow(ctx, 54, 524, 126, 30);
     ctx.fillStyle = '#2d2842';
-    ctx.beginPath(); ctx.roundRect(56, 520, 122, 30, 6); ctx.fill();
-    ctx.strokeStyle = '#6d28d9'; ctx.lineWidth = 1; ctx.stroke();
-    // Coffee table with game controllers
-    this.drawWoodFurniture(ctx, 80, 574, 74, 24, true);
-    ctx.fillStyle = '#38e8ff'; ctx.fillRect(94, 582, 10, 6);
-    ctx.fillStyle = '#f472b6'; ctx.fillRect(130, 582, 10, 6);
-    // Big Glowing Gaming/Movie TV on bottom wall with animated gameplay colors!
+    ctx.beginPath(); ctx.roundRect(54, 520, 126, 30, 6); ctx.fill();
+    ctx.strokeStyle = '#ec4899'; ctx.lineWidth = 1; ctx.stroke();
+    this.drawWoodFurniture(ctx, 76, 574, 82, 24, true);
+    ctx.fillStyle = '#38e8ff'; ctx.fillRect(88, 582, 10, 6);
+    ctx.fillStyle = '#f472b6'; ctx.fillRect(112, 582, 10, 6);
+    ctx.fillStyle = '#a78bfa'; ctx.fillRect(136, 582, 10, 6);
     ctx.fillStyle = '#090b16';
-    ctx.fillRect(58, 642, 118, 12);
-    const tvHue = (t * 60) % 360;
-    ctx.fillStyle = `hsla(${tvHue}, 85%, 65%, 0.75)`;
-    ctx.fillRect(62, 644, 110, 6);
-    // Soft TV glow onto rug
+    ctx.fillRect(54, 642, 126, 12);
+    const tvHue = (t * 75) % 360;
+    ctx.fillStyle = `hsla(${tvHue}, 85%, 62%, 0.82)`;
+    ctx.fillRect(58, 644, 118, 6);
     const tvGlow = ctx.createLinearGradient(117, 642, 117, 600);
-    tvGlow.addColorStop(0, `hsla(${tvHue}, 85%, 60%, 0.25)`);
+    tvGlow.addColorStop(0, `hsla(${tvHue}, 85%, 60%, 0.28)`);
     tvGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = tvGlow;
-    ctx.fillRect(56, 600, 122, 42);
+    ctx.fillRect(54, 600, 126, 42);
     this.drawPlant(ctx, 206, 522);
 
-    // 7. PANTRY & DINING (Bottom-Center-Left — Fridge, Espresso, Plates of Food!)
+    // 7. DINING & PANTRY (Bottom-Center — Fridge, Espresso Bar, Long Dining Table with 4 Seats & Plates!)
     ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(270, 512, 34, 48);
-    ctx.fillStyle = '#fde047'; ctx.fillRect(278, 524, 6, 6);
-    ctx.fillStyle = '#f472b6'; ctx.fillRect(288, 530, 6, 6);
+    ctx.fillRect(268, 512, 34, 48);
+    ctx.fillStyle = '#fde047'; ctx.fillRect(276, 524, 6, 6);
+    ctx.fillStyle = '#f472b6'; ctx.fillRect(286, 530, 6, 6);
     ctx.fillStyle = '#2e3342';
-    ctx.fillRect(312, 512, 162, 30);
+    ctx.fillRect(310, 512, 178, 30);
     ctx.fillStyle = '#0f172a'; ctx.fillRect(322, 516, 22, 20);
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.lineWidth = 1.2;
     const steamY = (t * 14) % 10;
     ctx.beginPath(); ctx.moveTo(333, 514 - steamY); ctx.lineTo(335, 509 - steamY); ctx.stroke();
-    ctx.fillStyle = '#1e293b'; ctx.fillRect(356, 516, 30, 18);
-    ctx.fillStyle = '#64748b'; ctx.fillRect(404, 518, 28, 16);
-    this.drawWoodFurniture(ctx, 312, 582, 114, 38, true);
-    // Food plates & mugs on dining table
-    for (let s = 0; s < 3; s++) {
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(358, 516, 32, 18);
+    ctx.fillStyle = '#64748b'; ctx.fillRect(408, 518, 30, 16);
+    this.drawWoodFurniture(ctx, 294, 582, 166, 38, true);
+    for (let s = 0; s < 4; s++) {
+      const sx = 316 + s * 40;
       ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath(); ctx.arc(334 + s * 34, 602, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = s === 1 ? '#fb923c' : '#34d399';
-      ctx.beginPath(); ctx.arc(334 + s * 34, 602, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sx, 602, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = s % 2 === 0 ? '#34d399' : '#fb923c';
+      ctx.beginPath(); ctx.arc(sx, 602, 3.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#5c3a21';
-      ctx.beginPath(); ctx.arc(334 + s * 34, 632, 8.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sx, 636, 8.5, 0, Math.PI * 2); ctx.fill();
     }
 
     // 8. SERVER & COMMS ROOM
