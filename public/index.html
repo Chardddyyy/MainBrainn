@@ -21,6 +21,7 @@
     <nav class="nav-links" aria-label="Pages">
       <a href="#home" class="active" data-page-link="home">Home</a>
       <a href="#team" data-page-link="team">Team</a>
+      <a href="#agents" data-page-link="agents">Agents</a>
       <a href="#progress" data-page-link="progress">Progress</a>
       <a href="#queue" data-page-link="queue">Queue</a>
     </nav>
@@ -67,18 +68,28 @@
     </div>
   </section>
 
-  <!-- PAGE: Team (Visual AI Office with Complete Amenities + 10 Agents) -->
-  <main class="page page-inner" id="page-team" data-page="team" hidden>
-    <div class="workspace workspace-wide">
+  <!-- PAGE: Team (100% Static Full-Viewport Realistic AI Office — Zero Scrolling) -->
+  <main class="page page-office" id="page-team" data-page="team" hidden>
+    <div class="office-static-shell">
+      <div class="office-top-strip">
+        <span class="office-title">AI Office</span>
+        <span class="section-meta" id="teamSummary">10 active · Click any specialist to dispatch</span>
+      </div>
+      <div class="office-frame office-frame-static">
+        <canvas id="officeCanvas" aria-label="Realistic Top-Down AI Office Floor Plan"></canvas>
+      </div>
+    </div>
+  </main>
+
+  <!-- PAGE: Agents (Separated Video Studio, Posting Desk & Inbox/Comms Lists) -->
+  <main class="page page-inner" id="page-agents" data-page="agents" hidden>
+    <div class="workspace">
       <section class="section">
         <div class="section-head">
-          <h2>AI Office</h2>
-          <span class="section-meta" id="teamSummary">10 active · Click any bot to run</span>
+          <h2>Agents</h2>
+          <span class="section-meta" id="agentsSummary">10 active</span>
         </div>
-        <div class="office-frame">
-          <canvas id="officeCanvas" aria-label="Top-down AI Employees Office Floor Plan"></canvas>
-        </div>
-        <div class="workspace-narrow" id="agentGroups"></div>
+        <div id="agentGroups"></div>
       </section>
     </div>
   </main>

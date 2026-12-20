@@ -156,9 +156,11 @@ function getAgentName(id) {
 
 function renderSummaries() {
   if (!appState) return;
-  $('teamSummary').textContent = `${appState.stats.activeAgents} of ${appState.stats.totalAgents} active · Click any bot to run`;
-  $('progressSummary').textContent = `${appState.stats.activeProjects ?? 0} in progress`;
-  $('queueSummary').textContent = `${appState.stats.waitingQueue} waiting`;
+  const activeStr = `${appState.stats.activeAgents} of ${appState.stats.totalAgents} active`;
+  if ($('teamSummary')) $('teamSummary').textContent = `${activeStr} · Click any specialist to dispatch`;
+  if ($('agentsSummary')) $('agentsSummary').textContent = activeStr;
+  if ($('progressSummary')) $('progressSummary').textContent = `${appState.stats.activeProjects ?? 0} in progress`;
+  if ($('queueSummary')) $('queueSummary').textContent = `${appState.stats.waitingQueue} waiting`;
 }
 
 function renderAgents() {
@@ -540,8 +542,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// --- Instant Multi-Page Router (Home, Team, Progress, Queue — Zero Scrolling) ---
-const VALID_PAGES = new Set(['home', 'team', 'progress', 'queue']);
+// --- Instant Multi-Page Router (Home, Team, Agents, Progress, Queue — Zero Scrolling on Home & Team) ---
+const VALID_PAGES = new Set(['home', 'team', 'agents', 'progress', 'queue']);
 
 function navigateTo(pageName, updateHash = true) {
   const target = VALID_PAGES.has(pageName) ? pageName : 'home';
