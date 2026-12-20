@@ -530,7 +530,7 @@ export function getFullState() {
   const logs = getLogs(50);
   const projects = getProjects();
   const settings = {
-    voice_enabled: getSetting('voice_enabled', 'true') === 'true',
+    voice_enabled: true,
     continuous_mode: getSetting('continuous_mode', 'false') === 'true',
     elevenlabs_voice_id: getSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh'),
     elevenlabs_configured: Boolean(process.env.ELEVENLABS_API_KEY || getSetting('elevenlabs_api_key', '')),
