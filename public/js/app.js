@@ -100,14 +100,14 @@ const voice = new VoiceEngine({
       $('cmdInput').placeholder = 'Listening — speak now...';
       showPopupCircle('Listening', []);
     } else if (state === 'thinking') {
-      micBtn.classList.remove('listening');
-      micBtn.setAttribute('aria-pressed', 'false');
-      micLabel.textContent = 'Thinking...';
+      micBtn.classList.add('listening');
+      micBtn.setAttribute('aria-pressed', 'true');
+      micLabel.textContent = 'Stop';
       $('cmdInput').placeholder = 'Thinking...';
     } else if (state === 'speaking') {
-      micBtn.classList.remove('listening');
-      micBtn.setAttribute('aria-pressed', 'false');
-      micLabel.textContent = 'Speak';
+      micBtn.classList.add('listening');
+      micBtn.setAttribute('aria-pressed', 'true');
+      micLabel.textContent = 'Stop';
       $('cmdInput').placeholder = 'Ask anything — or say Hey Brain...';
       const activeNames = [...runningAgents].map((id) => getAgent(id)?.short_name || id);
       showPopupCircle('Speaking', activeNames);

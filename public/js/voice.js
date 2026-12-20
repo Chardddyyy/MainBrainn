@@ -1,9 +1,7 @@
 /**
- * Ultra-Fast Voice Engine (8kHz Pre-Roll WAV -> Gemini + Web Audio ElevenLabs Playback)
- * - No false background auto-activations from room noise (requires sustained speech frames for wake-word)
- * - Instant push-to-talk on Speak / Orb / M key with 0.55s snappy pause detection
- * - Plays ElevenLabs MP3 through unlocked Web AudioContext (never blocked by browser autoplay!)
- * - Streams live interim text into #cmdInput as you speak
+ * ElevenLabs-Only Voice Engine (8kHz Pre-Roll WAV -> Gemini + ElevenLabs Web Audio Playback)
+ * - ZERO browser/OS fallback voices — strictly uses your ElevenLabs voice (/api/tts) only
+ * - Instant Stop button: clicking Stop while listening, thinking, or speaking halts immediately
  */
 export class VoiceEngine {
   constructor({ onAudioRecorded, onLiveTranscript, onStateChange, onAudioLevel, onError }) {
@@ -13,7 +11,6 @@ export class VoiceEngine {
     this.onAudioLevel = onAudioLevel;
     this.onError = onError;
 
-    this.ttsSupported = 'speechSynthesis' in window;
     this.alwaysOnArmed = false;
     this.awakeUntil = 0;
     this.manualListening = false;
@@ -21,8 +18,6 @@ export class VoiceEngine {
     this.processing = false;
     this.speaking = false;
     this.voiceEnabled = true;
-    this.elevenLabsReady = true;
-    this.audioUnlocked = false;
 
     this.stream = null;
     this.audioCtx = null;
@@ -30,7 +25,6 @@ export class VoiceEngine {
     this.sourceNode = null;
     this.sampleRate = 48000;
 
-    // 0.5s rolling pre-roll buffer
     this.preRollChunks = [];
     this.preRollSamples = 0;
     this.maxPreRollSamples = 24000;
@@ -44,16 +38,9 @@ export class VoiceEngine {
     this.noiseFloor = 0.012;
 
     this.abortController = null;
-    this.activeSource = null; // Web AudioBufferSourceNode for ElevenLabs playback
-    this.currentUtter = null;
-    this.speakTimer = null;
-    this.preferredVoice = null;
+    this.ttsAbortController = null;
+    this.activeSource = null;
     this.liveRec = null;
-
-    if (this.ttsSupported) {
-      this.pickBrowserVoice();
-      window.speechSynthesis.onvoiceschanged = () => this.pickBrowserVoice();
-    }
   }
 
   ensureAudioCtx() {
@@ -69,34 +56,6 @@ export class VoiceEngine {
 
   unlockAudio() {
     this.ensureAudioCtx();
-    if (this.audioUnlocked) return;
-    this.audioUnlocked = true;
-    if (this.ttsSupported) {
-      try {
-        const primer = new SpeechSynthesisUtterance('');
-        primer.volume = 0;
-        window.speechSynthesis.speak(primer);
-      } catch {
-        // Ignore
-      }
-    }
-  }
-
-  pickBrowserVoice() {
-    if (!this.ttsSupported) return;
-    const voices = window.speechSynthesis.getVoices();
-    if (!voices.length) return;
-    const localEn = voices.filter((v) => v.localService && /^en/i.test(v.lang));
-    const pool = localEn.length ? localEn : voices.filter((v) => /^en/i.test(v.lang));
-    const preferred = ['Samantha', 'Daniel', 'Alex', 'Karen', 'Moira', 'Tessa', 'Aaron'];
-    for (const name of preferred) {
-      const found = pool.find((v) => v.name.includes(name));
-      if (found) {
-        this.preferredVoice = found;
-        return;
-      }
-    }
-    this.preferredVoice = pool[0] || voices[0];
   }
 
   setVoiceEnabled(enabled) {
@@ -104,8 +63,8 @@ export class VoiceEngine {
     if (!this.voiceEnabled) this.stopSpeaking();
   }
 
-  setElevenLabsReady(ready) {
-    this.elevenLabsReady = Boolean(ready);
+  setElevenLabsReady() {
+    // Always ElevenLabs-only
   }
 
   keepAwake(ms = 10000) {
@@ -185,13 +144,11 @@ export class VoiceEngine {
         this.noiseFloor = this.noiseFloor * 0.95 + rms * 0.05;
       }
 
-      // Never auto-interrupt while thinking or speaking (prevents false aborts & slowdowns)
       if (this.processing || this.speaking) {
         if (this.onAudioLevel) this.onAudioLevel(this.speaking ? 0.45 : 0.2);
         return;
       }
 
-      // Calm standby threshold so background noise or quiet talking never triggers false recordings
       const wakeThreshold = Math.max(0.055, this.noiseFloor * 4.5);
       const awakeThreshold = Math.max(0.028, this.noiseFloor * 2.6);
       const continueThreshold = Math.max(0.018, this.noiseFloor * 1.9);
@@ -204,7 +161,7 @@ export class VoiceEngine {
 
       if (!this.recording) {
         const thresh = this.isAwakeWindow() ? awakeThreshold : wakeThreshold;
-        const neededFrames = this.isAwakeWindow() ? 3 : 6; // ~250ms clear direct voice to wake from standby
+        const neededFrames = this.isAwakeWindow() ? 3 : 6;
         if (rms > thresh) {
           this.speechFrames++;
           if (this.speechFrames >= neededFrames) {
@@ -217,7 +174,6 @@ export class VoiceEngine {
         return;
       }
 
-      // Currently recording
       this.activeChunks.push(copy);
       this.activeSamples += copy.length;
 
@@ -232,7 +188,6 @@ export class VoiceEngine {
         this.silenceStart = 0;
       } else if (this.heardSpeechInClip) {
         if (!this.silenceStart) this.silenceStart = now;
-        // Snappy 0.55s stop detection after you finish speaking!
         if (now - this.silenceStart > 550) {
           this.finishClip();
         }
@@ -298,6 +253,30 @@ export class VoiceEngine {
     }
   }
 
+  /**
+   * Immediately halts recording, thinking, AND speaking in 0ms!
+   */
+  stopAllImmediately() {
+    this.stopLivePreview();
+    this.stopSpeaking();
+
+    if (this.abortController) {
+      this.abortController.abort();
+      this.abortController = null;
+    }
+
+    this.recording = false;
+    this.processing = false;
+    this.manualListening = false;
+    this.awakeUntil = 0;
+    this.heardSpeechInClip = false;
+    this.silenceStart = 0;
+    this.activeChunks = [];
+    this.activeSamples = 0;
+    if (this.onAudioLevel) this.onAudioLevel(0);
+    this.emitState();
+  }
+
   async finishClip() {
     if (!this.recording) return;
     this.stopLivePreview();
@@ -317,7 +296,6 @@ export class VoiceEngine {
       return;
     }
 
-    // Compact 8kHz mono WAV = 2x smaller & 2x faster upload/transcription!
     const wavBase64 = this.encodeDownsampledWavBase64(chunks, totalSamples, this.sampleRate, 8000);
 
     this.processing = true;
@@ -389,20 +367,24 @@ export class VoiceEngine {
     return btoa(binary);
   }
 
+  /**
+   * Clicking the Mic button:
+   * - If Listening, Thinking, or Speaking -> STOPS IMMEDIATELY!
+   * - If Idle -> starts listening!
+   */
   async toggleListening() {
     this.unlockAudio();
-    if (this.recording && this.currentClipMode === 'awake') {
-      this.finishClip();
+
+    if ((this.recording && this.currentClipMode === 'awake') || this.processing || this.speaking) {
+      this.stopAllImmediately();
       return;
     }
-    if (this.processing) return;
 
-    this.stopSpeaking();
     const ok = await this.armAlwaysOn(false);
     if (!ok) return;
 
     this.manualListening = true;
-    this.keepAwake(18000);
+    this.keepAwake(10000);
     if (this.recording) {
       this.currentClipMode = 'awake';
       this.emitState();
@@ -413,102 +395,63 @@ export class VoiceEngine {
   }
 
   /**
-   * Always plays via ElevenLabs (/api/tts) with 1 automatic retry so the voice NEVER randomly switches
-   * to the browser OS voice when reading summaries or inquiries.
+   * ElevenLabs-ONLY playback (zero browser/OS fallback voices).
    */
   async speak(text) {
     if (!this.voiceEnabled || !text) return;
     this.stopSpeaking();
 
-    if (this.elevenLabsReady) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const res = await fetch('/api/tts', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text })
-          });
-          if (!res.ok) continue;
+    this.ttsAbortController = new AbortController();
+    const myTts = this.ttsAbortController;
 
-          const arrayBuf = await res.arrayBuffer();
-          const ctx = this.ensureAudioCtx();
-          if (ctx.state === 'suspended') await ctx.resume();
-          const audioBuffer = await ctx.decodeAudioData(arrayBuf.slice(0));
-
-          const src = ctx.createBufferSource();
-          src.buffer = audioBuffer;
-          src.connect(ctx.destination);
-          this.activeSource = src;
-
-          this.speaking = true;
-          this.emitState();
-
-          src.onended = () => {
-            if (this.activeSource === src) {
-              this.activeSource = null;
-              this.speaking = false;
-              this.emitState();
-            }
-          };
-
-          src.start(0);
-          return;
-        } catch {
-          // Retry once before falling back
-        }
-      }
-    }
-
-    this.speakBrowserFallback(text);
-  }
-
-  speakBrowserFallback(text) {
-    if (!this.ttsSupported) return;
-
-    const doSpeak = () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        window.speechSynthesis.resume();
-      } catch {
-        // Ignore
-      }
-      const utter = new SpeechSynthesisUtterance(text);
-      if (!this.preferredVoice) this.pickBrowserVoice();
-      if (this.preferredVoice) utter.voice = this.preferredVoice;
-      utter.lang = 'en-US';
-      utter.volume = 1.0;
-      utter.rate = 1.0;
-      utter.pitch = 0.98;
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+          signal: myTts.signal
+        });
+        if (myTts.signal.aborted) return;
+        if (!res.ok) continue;
 
-      this.currentUtter = utter;
-      utter.onstart = () => {
+        const arrayBuf = await res.arrayBuffer();
+        if (myTts.signal.aborted) return;
+
+        const ctx = this.ensureAudioCtx();
+        if (ctx.state === 'suspended') await ctx.resume();
+        const audioBuffer = await ctx.decodeAudioData(arrayBuf.slice(0));
+        if (myTts.signal.aborted) return;
+
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuffer;
+        src.connect(ctx.destination);
+        this.activeSource = src;
+
         this.speaking = true;
         this.emitState();
-      };
-      utter.onend = () => {
-        this.currentUtter = null;
-        this.speaking = false;
-        this.emitState();
-      };
-      utter.onerror = () => {
-        this.currentUtter = null;
-        this.speaking = false;
-        this.emitState();
-      };
 
-      window.speechSynthesis.speak(utter);
-    };
+        src.onended = () => {
+          if (this.activeSource === src) {
+            this.activeSource = null;
+            this.speaking = false;
+            this.emitState();
+          }
+        };
 
-    clearTimeout(this.speakTimer);
-    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-      window.speechSynthesis.cancel();
-      this.speakTimer = setTimeout(doSpeak, 80);
-    } else {
-      doSpeak();
+        src.start(0);
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError' || myTts.signal.aborted) return;
+      }
     }
   }
 
   stopSpeaking() {
-    clearTimeout(this.speakTimer);
+    if (this.ttsAbortController) {
+      this.ttsAbortController.abort();
+      this.ttsAbortController = null;
+    }
     if (this.activeSource) {
       try {
         this.activeSource.onended = null;
@@ -518,10 +461,6 @@ export class VoiceEngine {
       }
       this.activeSource = null;
     }
-    if (this.ttsSupported && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
-      window.speechSynthesis.cancel();
-    }
-    this.currentUtter = null;
     this.speaking = false;
     this.emitState();
   }
