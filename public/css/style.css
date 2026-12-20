@@ -437,81 +437,17 @@ button {
 .office-frame {
   margin-top: 16px;
   border-radius: 14px;
-  border: 1px solid var(--line);
-  background: rgba(8, 9, 18, 0.85);
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line-strong);
+  background: #14161c;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
-#officeSvg {
+#officeCanvas {
   display: block;
   width: 100%;
-  min-width: 960px;
   height: auto;
-}
-
-.office-unit {
-  cursor: pointer;
-}
-
-.office-unit:hover .office-desk {
-  stroke: #ec4899;
-  stroke-width: 1.6;
-}
-
-.office-bot {
-  animation: officeBob 3.4s ease-in-out infinite;
-  will-change: transform;
-}
-
-.office-bot-float {
-  animation: officeBob 4s ease-in-out infinite;
-  will-change: transform;
-}
-
-.office-arm {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-}
-
-.office-unit.work .arm-l {
-  animation: officeType 0.28s infinite alternate;
-}
-
-.office-unit.work .arm-r {
-  animation: officeType 0.28s 0.14s infinite alternate;
-}
-
-.office-unit.work .office-beacon,
-.office-led {
-  animation: dotPulse 1.1s ease-in-out infinite;
-}
-
-.office-unit .eye-closed,
-.office-unit .office-zzz {
-  display: none;
-}
-
-.office-unit.off .eye-open {
-  display: none;
-}
-
-.office-unit.off .eye-closed,
-.office-unit.off .office-zzz {
-  display: block;
-}
-
-.office-unit.off .office-bot {
-  animation: none;
-  transform: translateY(4px);
-}
-
-@keyframes officeBob {
-  50% { transform: translateY(-2px); }
-}
-
-@keyframes officeType {
-  to { transform: translateY(5px); }
+  aspect-ratio: 1120 / 680;
 }
 
 .section-head {

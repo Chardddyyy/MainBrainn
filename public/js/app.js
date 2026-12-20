@@ -18,7 +18,7 @@ let popupHideTimer = null;
 const orb = new VoiceOrb3D($('orb3dContainer'));
 
 // Initialize Visual AI Office on Team Page
-const office = new VisualOffice($('officeSvg'), {
+const office = new VisualOffice($('officeCanvas'), {
   onSelectAgent: (agentId) => handleRunAgent(agentId)
 });
 
