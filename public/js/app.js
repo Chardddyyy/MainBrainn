@@ -182,14 +182,11 @@ function renderSummaries() {
           </div>
           <p class="summary-headline">${esc(item.headline)}</p>
           ${bullets ? `<ul class="summary-items">${bullets}</ul>` : ''}
-          <div class="summary-foot">
-            ${
-              !connected && isFb
-                ? `<a class="summary-auth-link" href="https://mcp.zapier.com/" target="_blank" rel="noopener noreferrer">Authorize in Zapier</a>`
-                : '<span></span>'
-            }
-            <button type="button" class="text-btn accent" data-speak-card="${esc(item.id)}">Read</button>
-          </div>
+          ${
+            !connected && isFb
+              ? `<div class="summary-foot"><a class="summary-auth-link" href="https://mcp.zapier.com/" target="_blank" rel="noopener noreferrer">Authorize in Zapier</a></div>`
+              : ''
+          }
         </article>`;
     })
     .join('');
@@ -327,16 +324,6 @@ $('cmdForm').addEventListener('submit', (e) => {
   handleCommand(val);
 });
 
-$('speakSummaryBtn')?.addEventListener('click', () => {
-  voice.unlockAudio();
-  const list = appState?.summaries || [];
-  const connected = list.filter((s) => s.status === 'connected');
-  const text = connected.length
-    ? connected.map((s) => `${s.platform}: ${s.headline}`).join(' ')
-    : 'No platforms are connected yet. Authorize your accounts to hear your live briefing.';
-  voice.speak(text);
-});
-
 $('officeZoomBtn')?.addEventListener('click', () => {
   const frame = $('officeFrame');
   if (!frame) return;
@@ -347,16 +334,6 @@ $('officeZoomBtn')?.addEventListener('click', () => {
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-office-tap]');
   if (btn) handleRunAgent(btn.dataset.officeTap);
-
-  const speakBtn = e.target.closest('[data-speak-card]');
-  if (speakBtn) {
-    voice.unlockAudio();
-    const item = (appState?.summaries || []).find((s) => s.id === speakBtn.dataset.speakCard);
-    if (item) {
-      const details = (item.details || []).slice(0, 2).join(' ');
-      voice.speak(`Master, here is your ${item.platform} summary. ${item.headline} ${details}`);
-    }
-  }
 });
 
 // Keep mobile live status feed synced every 2.5s while on Office page
