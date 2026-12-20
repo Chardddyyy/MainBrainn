@@ -181,7 +181,9 @@ export class VisualOffice {
       name: 'Janitor',
       x: 524, y: 232, room: 'pantry', targetRoom: 'pantry',
       path: [], facing: 0, finalFacing: 0,
-      patrolIdx: 0, nextPatrol: performance.now() + 1500
+      patrolIdx: 0, nextPatrol: performance.now() + 1500,
+      currentDuty: 'Sweeping Dining & Pantry',
+      nextDuty: 'Sanitizing Gaming Room floor'
     };
 
     // Coffee Delivery Rover cruising strictly along open hallways
@@ -208,11 +210,17 @@ export class VisualOffice {
   }
 
   bindEvents() {
+    // Account for object-fit: contain letterboxing so clicks map 1:1 to canvas coordinates
     const getPos = (e) => {
       const rect = this.canvas.getBoundingClientRect();
+      const scale = Math.min(rect.width / W, rect.height / H);
+      const drawW = W * scale;
+      const drawH = H * scale;
+      const offsetX = (rect.width - drawW) / 2;
+      const offsetY = (rect.height - drawH) / 2;
       return {
-        x: ((e.clientX - rect.left) / rect.width) * W,
-        y: ((e.clientY - rect.top) / rect.height) * H
+        x: (e.clientX - rect.left - offsetX) / scale,
+        y: (e.clientY - rect.top - offsetY) / scale
       };
     };
 
@@ -236,15 +244,32 @@ export class VisualOffice {
   }
 
   hitTest(mx, my) {
-    if (Math.hypot(mx - this.boss.x, my - this.boss.y) <= 24) return 'boss';
-    if (Math.hypot(mx - this.manager.x, my - this.manager.y) <= 24) return 'manager';
-    if (Math.hypot(mx - this.janitor.x, my - this.janitor.y) <= 22) return 'janitor';
+    const candidates = [
+      { id: 'boss', x: this.boss.x, y: this.boss.y },
+      { id: 'manager', x: this.manager.x, y: this.manager.y },
+      { id: 'janitor', x: this.janitor.x, y: this.janitor.y },
+      { id: 'rover', x: this.rover.x, y: this.rover.y }
+    ];
     for (const a of this.agents) {
       const actor = this.actors.get(a.id);
-      if (!actor) continue;
-      if (Math.hypot(mx - actor.x, my - actor.y) <= 24) return a.id;
+      if (actor) candidates.push({ id: a.id, x: actor.x, y: actor.y });
     }
-    return null;
+
+    // Pick the closest character within a generous 34px radius (covers avatar, tag & name label)
+    let bestId = null;
+    let bestDist = 34;
+    for (const c of candidates) {
+      const d = Math.hypot(mx - c.x, my - c.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = c.id;
+      }
+    }
+    return bestId;
+  }
+
+  getRoomLabel(roomId) {
+    return ROOMS[roomId]?.label || 'CENTRAL CORRIDOR';
   }
 
   setBossBubble(text) {
@@ -863,6 +888,11 @@ export class VisualOffice {
 
   drawCoffeeRover(ctx, t) {
     const r = this.rover;
+    if (this.hoveredId === 'rover') {
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(r.x, r.y, 16, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.save();
     ctx.translate(r.x, r.y);
     ctx.rotate(r.facing);
@@ -927,37 +957,42 @@ export class VisualOffice {
       this.boss.nextPatrol = now + 15000;
     }
 
-    // 1. Update Manager
-    if (!this.stepPath(this.manager, inMeeting ? 2.4 : 1.0) && !inMeeting && now > this.manager.nextPatrol) {
+    // 1. Update AI Manager (actively facilitates all departments & tracks task completion)
+    if (!this.stepPath(this.manager, inMeeting ? 2.4 : 1.05) && !inMeeting && now > this.manager.nextPatrol) {
+      const activeRunCount = this.runningIds.size;
       const spots = [
-        { room: 'executive', x: 816, y: 148, f: -Math.PI / 2, b: 'Briefing Boss' },
-        { room: 'command', x: 752, y: 342, f: -Math.PI / 2, b: 'Checking Telemetry' },
-        { room: 'workstation', x: 274, y: 356, f: -Math.PI / 2, b: 'Reviewing Studio' }
+        { room: 'workstation', x: 274, y: 356, f: -Math.PI / 2, b: activeRunCount ? `Facilitating (${activeRunCount})` : 'Checking Studio' },
+        { room: 'command', x: 752, y: 342, f: -Math.PI / 2, b: activeRunCount ? `Monitoring (${activeRunCount})` : 'Verifying Done' },
+        { room: 'server', x: 868, y: 618, f: 0, b: 'Checking Comms' },
+        { room: 'executive', x: 816, y: 148, f: -Math.PI / 2, b: 'Reporting to Boss' }
       ];
       const pick = spots[Math.floor(Math.random() * spots.length)];
       this.sendActorTo(this.manager, pick.room, pick.x, pick.y, pick.f);
       this.manager.bubble = pick.b;
-      this.manager.nextPatrol = now + 11000;
+      this.manager.nextPatrol = now + 9500;
     }
 
-    // 2. Update Janitor (sweeps rooms & hallways cleanly through doors!)
+    // 2. Update Janitor (sweeps rooms & hallways cleanly through doors with scheduled duties!)
     const janitorMoving = this.stepPath(this.janitor, 0.9);
     if (janitorMoving && Math.random() < 0.08) {
       this.cleanSparkles.push({ x: this.janitor.x, y: this.janitor.y, born: now });
     }
     if (!janitorMoving && now > this.janitor.nextPatrol) {
       const stops = [
-        { room: 'pantry', x: 374, y: 552 },
-        { room: 'lounge', x: 148, y: 576 },
-        { room: 'briefing', x: 132, y: 174 },
-        { room: 'meeting', x: 470, y: 178 },
-        { room: 'command', x: 618, y: 420 },
-        { room: 'workstation', x: 274, y: 424 }
+        { room: 'pantry', x: 374, y: 552, duty: 'Wiping Dining & Pantry counters and restocking cups' },
+        { room: 'lounge', x: 148, y: 576, duty: 'Tidying Gaming Room controllers & sweeping floor' },
+        { room: 'briefing', x: 132, y: 174, duty: 'Dusting Watching Room theater seats & projector lens' },
+        { room: 'meeting', x: 470, y: 178, duty: 'Polishing Meeting Room walnut table for next sync' },
+        { room: 'command', x: 618, y: 420, duty: 'Sanitizing Command Center consoles & server vents' },
+        { room: 'workstation', x: 274, y: 424, duty: 'Vacuuming Content & Video Studio editing bays' }
       ];
       const stop = stops[this.janitor.patrolIdx % stops.length];
+      const nextStop = stops[(this.janitor.patrolIdx + 1) % stops.length];
       this.janitor.patrolIdx++;
+      this.janitor.currentDuty = stop.duty;
+      this.janitor.nextDuty = nextStop.duty;
       this.sendActorTo(this.janitor, stop.room, stop.x, stop.y, 0);
-      this.janitor.nextPatrol = now + 4000;
+      this.janitor.nextPatrol = now + 4500;
     }
 
     // 3. Update Autonomous Coffee Rover along open corridors
@@ -1050,7 +1085,7 @@ export class VisualOffice {
             label: 'AI Manager',
             tagText: this.manager.bubble,
             tagColor: '#ec4899',
-            isHighlight: inMeeting
+            isHighlight: inMeeting || this.hoveredId === 'manager'
           },
           t
         )
@@ -1069,8 +1104,9 @@ export class VisualOffice {
             phase: 1.7,
             look: { hair: '#3f3f46', skin: '#e5b899', jacket: '#115e59', accent: '#2dd4bf' },
             label: 'Janitor',
-            tagText: this.janitor.path.length > 0 ? 'Cleaning' : null,
+            tagText: this.janitor.path.length > 0 ? 'Cleaning' : 'On Standby',
             tagColor: '#2dd4bf',
+            isHighlight: this.hoveredId === 'janitor',
             extra: 'mop'
           },
           t

@@ -205,60 +205,134 @@ function getSummaryById(id) {
 }
 
 /**
- * Opens the Office Inspector popover with rich live summaries & status
- * when clicking Boss, AI Manager, Janitor, or any of the 10 specialists.
+ * Opens the Office Inspector popover with rich live summaries, facilitation status,
+ * and next-planned office duties when clicking Boss, AI Manager, Janitor, Coffee Rover,
+ * or any of the 10 specialists.
  */
 function openOfficeInspector(entityId) {
   const panel = $('officeInspector');
   if (!panel || !appState) return;
 
-  const setPanel = ({ role, name, headline, details = [], runId = null }) => {
+  const setPanel = ({ role, name, headline, details = [], runId = null, extraActionHtml = '' }) => {
     $('oiRole').textContent = role;
     $('oiName').textContent = name;
     $('oiHeadline').textContent = headline;
     $('oiDetails').innerHTML = renderNotifItems(details);
-    $('oiActions').innerHTML = runId
-      ? `<button type="button" class="send-btn" data-office-run-now="${esc(runId)}">Run Task Now</button>`
-      : '';
+    $('oiActions').innerHTML =
+      (runId ? `<button type="button" class="send-btn" data-office-run-now="${esc(runId)}">Run Task Now</button>` : '') +
+      extraActionHtml;
     panel.hidden = false;
   };
 
   if (entityId === 'boss') {
     const activeCount = appState.stats?.activeAgents ?? 10;
+    const totalRuns = appState.stats?.totalRuns ?? 0;
     const summaries = appState.summaries || [];
     return setPanel({
-      role: 'Executive Overview',
+      role: `Executive Command · ${office.getRoomLabel(office.boss?.room)}`,
       name: 'Boss',
-      headline: `${activeCount} AI specialists active across the office.`,
-      details: summaries.map((s) => ({
-        who: s.platform,
-        time: s.status === 'connected' ? 'Live' : 'Pending',
-        text: s.headline
-      }))
-    });
-  }
-
-  if (entityId === 'manager') {
-    const working = [...runningAgents].map((id) => getAgent(id)?.short_name || id);
-    return setPanel({
-      role: 'Operations Director',
-      name: 'AI Manager',
-      headline: working.length
-        ? `Currently overseeing ${working.join(', ')}.`
-        : 'All departments running smoothly. Ready to call a Meeting Room sync on your next order.',
+      headline: `${activeCount} AI specialists active · ${totalRuns} completed runs across your office.`,
       details: [
-        'Enforces creator-before-poster workflow (TikTok, FB Reels & Discord wait for creators).',
-        'Coordinates team briefings in the Meeting Room whenever you speak an instruction.'
+        ...summaries.map((s) => ({
+          who: s.platform,
+          time: s.status === 'connected' ? 'Live' : 'Pending',
+          text: s.headline
+        })),
+        {
+          who: 'Next Action',
+          time: 'Ready',
+          text: 'Awaiting your next voice or text command to convene the Meeting Room.'
+        }
       ]
     });
   }
 
-  if (entityId === 'janitor') {
+  if (entityId === 'manager') {
+    const agents = appState.agents || [];
+    const working = agents.filter((a) => runningAgents.has(a.id));
+    const waiting = agents.filter((a) => !runningAgents.has(a.id) && a.waiting_for_creators);
+    const completedCount = agents.filter((a) => a.run_count > 0).length;
+
+    const agentRows = agents.map((a) => {
+      const actor = office.actors?.get(a.id);
+      const stateTag = runningAgents.has(a.id)
+        ? 'Working'
+        : !a.is_enabled
+          ? 'Offline'
+          : a.waiting_for_creators
+            ? 'Waiting Creator'
+            : actor?.activity || (a.run_count > 0 ? `Completed (${a.run_count})` : 'Standby');
+      const taskNote = runningAgents.has(a.id)
+        ? `Actively executing: ${a.job}`
+        : a.waiting_for_creators
+          ? 'Queued — will auto-unblock once creator finishes video.'
+          : a.run_count > 0
+            ? `Last completed: ${a.sample_result}`
+            : `Ready in ${office.getRoomLabel(actor?.room)} — next duty: ${a.job}`;
+      return { who: a.short_name, time: stateTag, text: taskNote };
+    });
+
     return setPanel({
-      role: 'Facility Maintenance',
+      role: `Team Facilitator · ${office.getRoomLabel(office.manager?.room)}`,
+      name: 'AI Manager',
+      headline: working.length
+        ? `Facilitating ${working.length} active agent${working.length > 1 ? 's' : ''} (${completedCount}/${agents.length} have completed runs).`
+        : `All ${agents.length} agents monitored · ${completedCount} completed, ${waiting.length} waiting on creators.`,
+      details: agentRows,
+      extraActionHtml: '<button type="button" class="send-btn" data-office-facilitate-all="1">Call Team Check-In</button>'
+    });
+  }
+
+  if (entityId === 'janitor') {
+    const isMoving = (office.janitor?.path?.length || 0) > 0;
+    const roomNow = office.getRoomLabel(office.janitor?.room);
+    const currentDuty = office.janitor?.currentDuty || 'Sweeping office corridors';
+    const nextDuty = office.janitor?.nextDuty || 'Polishing Meeting Room table';
+    return setPanel({
+      role: `Facility Care · ${roomNow}`,
       name: 'Office Janitor',
-      headline: 'Keeping the corridors, Gaming Room, Watching Room, and Dining & Pantry spotless.',
-      details: ['Patrols all rooms through doors cleanly.', 'Maintains peak office morale for idle bots.']
+      headline: isMoving
+        ? `Currently on duty: ${currentDuty}.`
+        : `On brief standby in ${roomNow} between cleaning rounds.`,
+      details: [
+        {
+          who: 'Current Activity',
+          time: isMoving ? 'In Progress' : 'Standby',
+          text: isMoving
+            ? currentDuty
+            : `Finished cleaning ${roomNow} and inspecting floors before heading to the next room.`
+        },
+        {
+          who: 'Next Planned Duty',
+          time: 'Up Next',
+          text: nextDuty
+        },
+        {
+          who: 'Daily Route',
+          time: 'Schedule',
+          text: 'Dining & Pantry → Gaming Room → Watching Room → Meeting Room → Command Center → Video Studio.'
+        }
+      ]
+    });
+  }
+
+  if (entityId === 'rover') {
+    return setPanel({
+      role: 'Autonomous Logistics · Central Corridor',
+      name: 'Coffee Rover',
+      headline: 'Delivering fresh espresso and snacks between Dining & Pantry, Studio, and Boss Suite.',
+      details: [
+        {
+          who: 'Current Activity',
+          time: 'En Route',
+          text: 'Cruising the central hallway with fresh coffee cups for active agents.'
+        },
+        {
+          who: 'Next Planned Duty',
+          time: 'Up Next',
+          text: 'Return to Dining & Pantry to refill espresso tray and check Boss Suite.'
+        }
+      ]
     });
   }
 
@@ -266,7 +340,9 @@ function openOfficeInspector(entityId) {
   if (!agent) return;
 
   const actor = office.actors?.get(agent.id);
-  const statusNow = runningAgents.has(agent.id)
+  const roomNow = office.getRoomLabel(actor?.room);
+  const isWorking = runningAgents.has(agent.id);
+  const statusNow = isWorking
     ? 'Working'
     : !agent.is_enabled
       ? 'Offline'
@@ -287,27 +363,41 @@ function openOfficeInspector(entityId) {
     (linkedSummary.details || []).forEach((d) => details.push(d));
   }
 
+  // Always show what this agent is doing RIGHT NOW and what they will do NEXT in the office
+  const breakNotes = {
+    Gaming: `Playing a quick match in ${roomNow} while waiting for the next assignment.`,
+    Watching: `Watching reference clips in ${roomNow} to stay sharp between tasks.`,
+    Eating: `Having a meal break in ${roomNow} before returning to the workstation.`,
+    Coffee: `Grabbing fresh coffee in ${roomNow} before the next run.`,
+    Break: `Resting in ${roomNow} (currently switched offline).`
+  };
+  details.push({
+    who: 'Office Activity',
+    time: statusNow,
+    text: isWorking
+      ? `Actively working at ${roomNow}: ${agent.job}`
+      : breakNotes[statusNow] || `On standby at ${roomNow}, ready for your next command.`
+  });
+
+  details.push({
+    who: 'Next Planned Duty',
+    time: agent.waiting_for_creators ? 'Queued' : 'Ready',
+    text: agent.waiting_for_creators
+      ? 'Waiting for a video creator (2D Story Anim, Affiliate Video, or GTA6 Clipper) to finish before posting.'
+      : `Will head back to workstation to: ${agent.job}`
+  });
+
   // Also include recent timestamped logs for this specific agent!
   const agentLogs = (appState.logs || [])
     .filter((l) => l.actor === agent.name || l.actor === agent.short_name)
-    .slice(0, 4);
+    .slice(0, 3);
   for (const log of agentLogs) {
     const timeStr = String(log.created_at || '').split(' ')[1]?.slice(0, 5) || 'Recent';
     details.push({ who: agent.short_name, time: timeStr, text: log.message });
   }
 
-  if (!details.length) {
-    details.push({
-      who: agent.short_name,
-      time: agent.last_run_at || 'Ready',
-      text: agent.waiting_for_creators
-        ? 'Waiting for video creator (2D Story Anim, Affiliate Video, or GTA6 Clipper) to finish first.'
-        : agent.sample_result
-    });
-  }
-
   setPanel({
-    role: `${agent.group_name} · ${statusNow}`,
+    role: `${agent.group_name} · ${statusNow} · ${roomNow}`,
     name: agent.name,
     headline: linkedSummary ? linkedSummary.headline : agent.job,
     details,
@@ -432,6 +522,13 @@ document.addEventListener('click', (e) => {
   if (runBtn) {
     if ($('officeInspector')) $('officeInspector').hidden = true;
     handleRunAgent(runBtn.dataset.officeRunNow);
+    return;
+  }
+  const facBtn = e.target.closest('[data-office-facilitate-all]');
+  if (facBtn) {
+    if ($('officeInspector')) $('officeInspector').hidden = true;
+    office.callTeamMeeting('Manager Status Check');
+    office.setBossBubble('Checking all agents');
   }
 });
 
