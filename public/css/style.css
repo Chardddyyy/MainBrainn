@@ -496,6 +496,14 @@ button {
   object-fit: contain;
 }
 
+.mobile-only-btn {
+  display: none;
+}
+
+.office-mobile-feed {
+  display: none;
+}
+
 .section-head {
   display: flex;
   align-items: baseline;
@@ -825,7 +833,7 @@ button {
   color: #fff;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 820px) {
   .nav {
     padding: 14px 16px;
     gap: 12px;
@@ -835,29 +843,94 @@ button {
     white-space: nowrap;
   }
   .nav-links {
-    gap: 14px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    gap: 18px;
   }
-  .nav-links::-webkit-scrollbar {
-    display: none;
-  }
-  .nav-links a,
-  .nav-link-btn {
+  .nav-links a {
     white-space: nowrap;
-    font-size: 13px;
-    padding: 6px 2px;
+    font-size: 14px;
+    padding: 8px 4px;
+  }
+  .voice-dock {
+    width: 100%;
   }
   .voice-form {
     padding: 5px;
   }
-  .speak-btn {
-    padding: 10px 14px;
-    font-size: 13px;
-  }
+  .speak-btn,
   .send-btn {
+    min-height: 42px;
     padding: 10px 14px;
+    font-size: 13.5px;
+  }
+  .voice-form input {
+    font-size: 16px; /* Prevents iOS Safari auto-zoom on input focus */
+  }
+  .page-office {
+    height: auto;
+    min-height: 100dvh;
+    padding: 68px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+    justify-content: flex-start;
+    overflow-y: auto;
+  }
+  .office-static-shell {
+    height: auto;
+    gap: 12px;
+  }
+  .mobile-only-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    font-size: 12.5px;
+  }
+  .office-frame-static {
+    flex: none;
+    display: block;
+    padding: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #officeCanvas {
+    width: 100%;
+    height: auto;
+    max-height: none;
+    aspect-ratio: 1120 / 680;
+    transition: width 0.25s ease;
+  }
+  .office-frame-static.zoomed #officeCanvas {
+    width: 860px;
+    max-width: none;
+  }
+  .office-mobile-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 4px;
+  }
+  .mob-agent-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  .mob-agent-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mob-agent-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: #fff;
+  }
+  .mob-agent-state {
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    white-space: nowrap;
   }
   .workspace {
     padding: 12px 16px 72px;
