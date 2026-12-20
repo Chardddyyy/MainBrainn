@@ -23,7 +23,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(typeof is_enabled === 'boolean' ? { is_enabled } : {})
     }),
-  runAgent: (id) => request(`/api/agents/${encodeURIComponent(id)}/run`, { method: 'POST' }),
+  runAgent: (id, task = '') =>
+    request(`/api/agents/${encodeURIComponent(id)}/run`, {
+      method: 'POST',
+      body: JSON.stringify(task ? { task } : {})
+    }),
   addQueueItem: (title, platforms = ['Facebook Reels']) =>
     request('/api/queue', { method: 'POST', body: JSON.stringify({ title, platforms }) }),
   updateQueueItem: (id, patch) =>

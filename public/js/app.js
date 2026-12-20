@@ -213,14 +213,20 @@ function openOfficeInspector(entityId) {
   const panel = $('officeInspector');
   if (!panel || !appState) return;
 
-  const setPanel = ({ role, name, headline, details = [], runId = null, extraActionHtml = '' }) => {
+  const setPanel = ({ role, name, headline, details = [], runId = null, taskPlaceholder = '', extraActionHtml = '' }) => {
     $('oiRole').textContent = role;
     $('oiName').textContent = name;
     $('oiHeadline').textContent = headline;
     $('oiDetails').innerHTML = renderNotifItems(details);
-    $('oiActions').innerHTML =
-      (runId ? `<button type="button" class="send-btn" data-office-run-now="${esc(runId)}">Run Task Now</button>` : '') +
-      extraActionHtml;
+    $('oiActions').innerHTML = runId
+      ? `
+        <form class="oi-task-form" data-office-task-form="${esc(runId)}">
+          <input type="text" class="oi-task-input" name="task" autocomplete="off" placeholder="${esc(taskPlaceholder || `Give ${name} a task...`)}" />
+          <button type="submit" class="send-btn">Assign</button>
+        </form>
+        <button type="button" class="text-btn accent" data-office-run-now="${esc(runId)}">Quick Run Default</button>
+      `
+      : extraActionHtml;
     panel.hidden = false;
   };
 
@@ -396,12 +402,26 @@ function openOfficeInspector(entityId) {
     details.push({ who: agent.short_name, time: timeStr, text: log.message });
   }
 
+  const taskHints = {
+    email: 'e.g. Send email to johnpaul@gmail.com about...',
+    gcal: 'e.g. Check tomorrow schedule or add meeting...',
+    messenger: 'e.g. Draft auto-reply for Aprosopo inbox...',
+    fbpage: 'e.g. Draft IT portfolio post for Facebook...',
+    fbreels: 'e.g. Prepare Reels caption for latest video...',
+    tiktok: 'e.g. Draft TikTok affiliate hook & hashtags...',
+    discord: 'e.g. Prepare Discord community announcement...',
+    anim2d: 'e.g. Write 2D animation story about...',
+    affil: 'e.g. Create affiliate promo script for...',
+    gta6: 'e.g. Clip top GTA 6 trailer moments...'
+  };
+
   setPanel({
     role: `${agent.group_name} · ${statusNow} · ${roomNow}`,
     name: agent.name,
     headline: linkedSummary ? linkedSummary.headline : agent.job,
     details,
-    runId: agent.is_enabled ? agent.id : null
+    runId: agent.is_enabled ? agent.id : null,
+    taskPlaceholder: taskHints[agent.id] || `Give ${agent.short_name} a task...`
   });
 }
 
@@ -454,7 +474,7 @@ async function handleCommand(text) {
   }
 }
 
-async function handleRunAgent(agentId) {
+async function handleRunAgent(agentId, customTask = '') {
   if (runningAgents.has(agentId)) return;
   const agent = getAgent(agentId);
   if (agent && !agent.is_enabled) {
@@ -465,19 +485,23 @@ async function handleRunAgent(agentId) {
 
   runningAgents.add(agentId);
   orb.pulseBurst();
-  office.setBossBubble(`Assigned ${agent?.short_name || agentId}`);
-  office.setAgentBubble(agentId, 'Working...', 99999);
+  office.setBossBubble(customTask ? `Task -> ${agent?.short_name || agentId}` : `Assigned ${agent?.short_name || agentId}`);
+  office.setAgentBubble(agentId, customTask ? customTask.slice(0, 18) : 'Working...', 99999);
   office.render(appState?.agents || [], runningAgents);
 
   try {
-    const res = await api.runAgent(agentId);
+    const res = await api.runAgent(agentId, customTask);
     setTimeout(() => {
       runningAgents.delete(agentId);
-      office.setAgentBubble(agentId, res.agent.sample_result.split('.')[0], 6500);
+      office.setAgentBubble(agentId, (res.reply || res.agent.sample_result).slice(0, 22), 7500);
       office.setBossBubble(`${res.agent.short_name} finished!`);
       applyState(res.state);
+      // Re-open the inspector with the fresh custom task result if user is on Office page
+      if (customTask && !document.querySelector('#page-team')?.hidden) {
+        openOfficeInspector(agentId);
+      }
       voice.speak(res.reply);
-    }, 1000);
+    }, 900);
   } catch (err) {
     runningAgents.delete(agentId);
     if (err.data?.state) applyState(err.data.state);
@@ -515,6 +539,18 @@ $('officeZoomBtn')?.addEventListener('click', () => {
 
 $('oiClose')?.addEventListener('click', () => {
   if ($('officeInspector')) $('officeInspector').hidden = true;
+});
+
+document.addEventListener('submit', (e) => {
+  const form = e.target.closest('[data-office-task-form]');
+  if (!form) return;
+  e.preventDefault();
+  const agentId = form.dataset.officeTaskForm;
+  const input = form.querySelector('.oi-task-input');
+  const task = input?.value?.trim() || '';
+  if (!task) return;
+  if ($('officeInspector')) $('officeInspector').hidden = true;
+  handleRunAgent(agentId, task);
 });
 
 document.addEventListener('click', (e) => {

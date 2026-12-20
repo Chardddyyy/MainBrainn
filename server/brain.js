@@ -519,3 +519,15 @@ export async function processCommand(rawText, precomputedAiReply = null) {
   addLog('Main Brain', fallback, 'brain');
   return { reply: fallback, triggeredAgents: [], action: 'chat' };
 }
+
+/**
+ * Generates a tailored execution plan/draft when Master assigns a custom task to a specific agent.
+ */
+export async function executeAgentTask(agent, task) {
+  const cleanTask = String(task || '').trim();
+  if (!cleanTask) return agent.sample_result;
+
+  const prompt = `You are "${agent.name}" (${agent.job}), one of Master's AI office specialists. Master just assigned you this specific task: "${cleanTask}". Reply directly to Master in 1 to 3 concise sentences confirming what you prepared or drafted (for example, if asked to email someone, confirm the recipient and draft subject/message ready for Master's send approval). No markdown symbols.`;
+  const aiOut = await askGemini(prompt);
+  return aiOut || `Master, ${agent.name} has prepared your task: "${cleanTask}" and queued it for your review.`;
+}

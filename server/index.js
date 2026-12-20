@@ -31,7 +31,7 @@ import {
   deleteProject,
   getProject
 } from './db.js';
-import { processCommand, pickAgentsForRequest, transcribeAndReplyWithGemini } from './brain.js';
+import { processCommand, pickAgentsForRequest, transcribeAndReplyWithGemini, executeAgentTask } from './brain.js';
 import { synthesizeSpeechStream } from './elevenlabs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -251,12 +251,19 @@ const server = http.createServer(async (req, res) => {
           state: getFullState()
         });
       }
+      const body = await readJsonBody(req).catch(() => ({}));
+      const customTask = String(body.task || '').trim();
+      if (customTask) {
+        addLog('You', `Assigned ${existing.short_name}: "${customTask}"`, 'user');
+      }
       const { agent, createdDraft } = recordAgentRun(id);
-      addLog(agent.name, agent.sample_result, 'agent');
+      const outcome = customTask ? await executeAgentTask(agent, customTask) : agent.sample_result;
+      addLog(agent.name, outcome, 'agent');
       return sendJson(res, 200, {
         agent,
         createdDraft,
-        reply: `${agent.name} completed its task. ${agent.sample_result}`,
+        task: customTask || null,
+        reply: customTask ? outcome : `${agent.name} completed its task. ${outcome}`,
         state: getFullState()
       });
     }
