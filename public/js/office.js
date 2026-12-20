@@ -1,13 +1,13 @@
 /**
- * Realistic Top-Down Architectural AI Office (Static Full-Viewport Team Page)
- * - Strict doorway & hallway waypoint pathfinding: employees ALWAYS walk through real doors and corridors (zero wall glitching)
- * - Realistic modern architectural lighting, glass partitions, wood-grain desks, drop shadows, laptops, keyboards, plants, coffee bar, fridge, lounge & server racks
- * - Realistic modern top-down AI specialists (natural proportions, directional facing, seated work posture, subtle AI neural accent)
+ * Realistic Living Architectural AI Office ("Office Only" Static Team View)
+ * - Strict doorway & hallway pathfinding (zero wall glitching)
+ * - Living staff: Office Manager, Office Janitor (sweeping with sparkles), Autonomous Coffee Rover, + all 10 role-named specialists
+ * - Instruction Meeting Huddle: when you give an instruction, the Manager and all 10 bots walk through doors into the Meeting Room to coordinate, then return to their stations
+ * - Realistic Command Center with live radar sweep, moving data-packet arcs, scrolling telemetry waveform, animated KPI gauges, and spinning HVAC vents
  */
 const W = 1120;
 const H = 680;
 
-// Architectural Rooms with exact doorway coordinates (doorIn = inside room, doorOut = in open corridor)
 const ROOMS = {
   briefing: {
     x: 18, y: 18, w: 230, h: 196, label: 'BRIEFING ROOM', floor: '#1f222b', accent: '#64748b',
@@ -15,12 +15,12 @@ const ROOMS = {
     doorIn: { x: 132, y: 196 }, doorOut: { x: 132, y: 232 }, hub: 'upper'
   },
   meeting: {
-    x: 286, y: 18, w: 368, h: 196, label: 'MEETING ROOM', floor: '#21242e', accent: '#64748b',
+    x: 286, y: 18, w: 368, h: 196, label: 'MEETING ROOM', floor: '#21242e', accent: '#94a3b8',
     doorSide: 'bottom', doorPos: 470, doorW: 40,
     doorIn: { x: 470, y: 196 }, doorOut: { x: 470, y: 232 }, hub: 'upper'
   },
   executive: {
-    x: 706, y: 18, w: 274, h: 196, label: 'MAIN BRAIN SUITE', floor: '#20232d', accent: '#a78bfa',
+    x: 706, y: 18, w: 274, h: 196, label: 'MANAGER SUITE', floor: '#20232d', accent: '#a78bfa',
     doorSide: 'bottom', doorPos: 842, doorW: 38,
     doorIn: { x: 842, y: 196 }, doorOut: { x: 842, y: 232 }, hub: 'upper'
   },
@@ -30,7 +30,7 @@ const ROOMS = {
     doorIn: { x: 474, y: 356 }, doorOut: { x: 524, y: 356 }, hub: 'mid'
   },
   command: {
-    x: 554, y: 252, w: 540, h: 304, label: 'COMMAND CENTER', floor: '#181c25', accent: '#38e8ff',
+    x: 554, y: 252, w: 540, h: 304, label: 'COMMAND CENTER', floor: '#171c26', accent: '#38e8ff',
     doorSide: 'left', doorPos: 356, doorW: 44,
     doorIn: { x: 576, y: 356 }, doorOut: { x: 524, y: 356 }, hub: 'mid'
   },
@@ -51,7 +51,6 @@ const ROOMS = {
   }
 };
 
-// Corridor junction spine (strictly open floor, never crosses any wall)
 const CORRIDOR_HUBS = {
   upper:  { x: 524, y: 232 },
   mid:    { x: 524, y: 356 },
@@ -59,7 +58,20 @@ const CORRIDOR_HUBS = {
   bottom: { x: 524, y: 618 }
 };
 
-// Assigned workstation coordinates (with facing angle so seated specialists face their monitors)
+// 10 Conference seats around the walnut table in the Meeting Room
+const MEETING_SEATS = [
+  { x: 392, y: 78,  facing: Math.PI / 2 },
+  { x: 431, y: 78,  facing: Math.PI / 2 },
+  { x: 470, y: 78,  facing: Math.PI / 2 },
+  { x: 509, y: 78,  facing: Math.PI / 2 },
+  { x: 548, y: 78,  facing: Math.PI / 2 },
+  { x: 392, y: 162, facing: -Math.PI / 2 },
+  { x: 431, y: 162, facing: -Math.PI / 2 },
+  { x: 470, y: 162, facing: -Math.PI / 2 },
+  { x: 509, y: 162, facing: -Math.PI / 2 },
+  { x: 548, y: 162, facing: -Math.PI / 2 }
+];
+
 const AGENT_STATIONS = {
   anim2d:    { room: 'workstation', x: 188, y: 316, facing: -Math.PI / 2 },
   affil:     { room: 'workstation', x: 360, y: 316, facing: -Math.PI / 2 },
@@ -74,17 +86,13 @@ const AGENT_STATIONS = {
 };
 
 const HANGOUTS = [
-  { room: 'pantry',    x: 348, y: 552, facing: -Math.PI / 2 },
-  { room: 'pantry',    x: 392, y: 626, facing: -Math.PI / 2 },
-  { room: 'lounge',    x: 118, y: 550, facing: Math.PI / 2 },
-  { room: 'lounge',    x: 158, y: 622, facing: -Math.PI / 2 },
-  { room: 'meeting',   x: 422, y: 170, facing: -Math.PI / 2 },
-  { room: 'meeting',   x: 518, y: 170, facing: -Math.PI / 2 },
-  { room: 'briefing',  x: 132, y: 154, facing: -Math.PI / 2 },
-  { room: 'executive', x: 842, y: 162, facing: -Math.PI / 2 }
+  { room: 'pantry',   x: 348, y: 552, facing: -Math.PI / 2 },
+  { room: 'pantry',   x: 392, y: 626, facing: -Math.PI / 2 },
+  { room: 'lounge',   x: 118, y: 550, facing: Math.PI / 2 },
+  { room: 'lounge',   x: 158, y: 622, facing: -Math.PI / 2 },
+  { room: 'briefing', x: 132, y: 154, facing: -Math.PI / 2 }
 ];
 
-// Natural modern office attire & realistic hair tones (with subtle AI holo accent)
 const SPECIALIST_LOOKS = {
   anim2d:    { hair: '#2c1e1a', skin: '#ecc3a4', jacket: '#262b3d', accent: '#a78bfa' },
   affil:     { hair: '#4a3121', skin: '#e8bc9c', jacket: '#2e2436', accent: '#f472b6' },
@@ -98,13 +106,8 @@ const SPECIALIST_LOOKS = {
   messenger: { hair: '#472c1e', skin: '#ecc2a3', jacket: '#2a2138', accent: '#c084fc' }
 };
 
-/**
- * Computes a strict wall-free path through actual room doorways & central corridors.
- */
 function buildDoorPath(fromRoomId, toRoomId, targetX, targetY) {
-  if (fromRoomId === toRoomId) {
-    return [{ x: targetX, y: targetY }];
-  }
+  if (fromRoomId === toRoomId) return [{ x: targetX, y: targetY }];
   const fromR = ROOMS[fromRoomId];
   const toR = ROOMS[toRoomId];
   if (!fromR || !toR) return [{ x: targetX, y: targetY }];
@@ -114,14 +117,12 @@ function buildDoorPath(fromRoomId, toRoomId, targetX, targetY) {
     { x: fromR.doorOut.x, y: fromR.doorOut.y }
   ];
 
-  // Move along central vertical corridor spine x = 524 if hubs differ
   const fromHub = CORRIDOR_HUBS[fromR.hub];
   const toHub = CORRIDOR_HUBS[toR.hub];
   if (fromR.hub !== toR.hub) {
     pts.push({ x: fromHub.x, y: fromHub.y });
     pts.push({ x: toHub.x, y: toHub.y });
   } else if (fromR.hub === 'upper' || fromR.hub === 'lower') {
-    // Same horizontal corridor: move directly along corridor Y
     pts.push({ x: toR.doorOut.x, y: fromR.doorOut.y });
   }
 
@@ -129,7 +130,6 @@ function buildDoorPath(fromRoomId, toRoomId, targetX, targetY) {
   pts.push({ x: toR.doorIn.x, y: toR.doorIn.y });
   pts.push({ x: targetX, y: targetY });
 
-  // Deduplicate consecutive identical waypoints
   return pts.filter((p, i) => i === 0 || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 2);
 }
 
@@ -143,12 +143,42 @@ export class VisualOffice {
     this.runningIds = new Set();
     this.bubbles = new Map();
     this.bubbleTimers = new Map();
-    this.bossBubble = 'Core Active';
     this.hoveredId = null;
 
-    this.actors = new Map(); // id -> { x, y, room, targetRoom, path, facing, finalFacing, nextWander, phase }
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.meetingUntil = 0;
+    this.meetingTopic = '';
+    this.cleanSparkles = [];
 
+    this.actors = new Map();
+
+    // Living Support Staff: Manager, Janitor, and Autonomous Coffee Rover
+    this.manager = {
+      name: 'Manager',
+      x: 842, y: 68, room: 'executive', targetRoom: 'executive',
+      path: [], facing: Math.PI / 2, finalFacing: Math.PI / 2,
+      nextPatrol: performance.now() + 8000, bubble: 'Overseeing Ops'
+    };
+
+    this.janitor = {
+      name: 'Janitor',
+      x: 524, y: 232, room: 'pantry', targetRoom: 'pantry',
+      path: [], facing: 0, finalFacing: 0,
+      patrolIdx: 0, nextPatrol: performance.now() + 1500
+    };
+
+    // Coffee Delivery Rover cruising strictly along open hallways
+    this.roverRoute = [
+      { x: 374, y: 478 },
+      { x: 524, y: 478 },
+      { x: 524, y: 356 },
+      { x: 524, y: 232 },
+      { x: 842, y: 232 },
+      { x: 524, y: 232 },
+      { x: 524, y: 478 }
+    ];
+    this.rover = { x: 374, y: 478, idx: 1, facing: 0 };
+
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (!this.canvas || !this.ctx) return;
 
     this.canvas.width = W * this.dpr;
@@ -183,9 +213,7 @@ export class VisualOffice {
     this.canvas.addEventListener('click', (e) => {
       const p = getPos(e);
       const hit = this.hitTest(p.x, p.y);
-      if (hit && this.onSelectAgent) {
-        this.onSelectAgent(hit);
-      }
+      if (hit && this.onSelectAgent) this.onSelectAgent(hit);
     });
   }
 
@@ -199,7 +227,7 @@ export class VisualOffice {
   }
 
   setBossBubble(text) {
-    this.bossBubble = text;
+    this.manager.bubble = text;
   }
 
   setAgentBubble(agentId, text, durationMs = 6000) {
@@ -210,14 +238,33 @@ export class VisualOffice {
     }
   }
 
+  /**
+   * Called whenever the user gives an instruction:
+   * Manager + all active bots walk through doors into the Meeting Room to plan & coordinate!
+   */
+  callTeamMeeting(topic = 'New Instruction') {
+    this.meetingTopic = String(topic || 'Team Sync').slice(0, 22);
+    this.meetingUntil = performance.now() + 6500;
+    this.manager.bubble = `Sync: ${this.meetingTopic}`;
+
+    // Send Manager to the head of the Meeting Room table
+    this.sendActorTo(this.manager, 'meeting', 340, 120, 0);
+
+    // Send all active bots to the 10 conference seats around the Meeting Room table
+    this.agents.forEach((a, idx) => {
+      if (!a.is_enabled) return;
+      const actor = this.actors.get(a.id);
+      if (!actor) return;
+      const seat = MEETING_SEATS[idx % MEETING_SEATS.length];
+      this.sendActorTo(actor, 'meeting', seat.x, seat.y, seat.facing);
+      this.setAgentBubble(a.id, 'Team Sync', 5500);
+    });
+  }
+
   sendActorTo(actor, destRoom, destX, destY, finalFacing = -Math.PI / 2) {
-    const startRoom = actor.path.length ? actor.targetRoom : actor.room;
-    // If already mid-path to another room, complete exit cleanly from current room
-    const path = buildDoorPath(actor.room, destRoom, destX, destY);
+    actor.path = buildDoorPath(actor.room, destRoom, destX, destY);
     actor.targetRoom = destRoom;
-    actor.path = path;
     actor.finalFacing = finalFacing;
-    void startRoom;
   }
 
   render(agents, runningSet) {
@@ -229,18 +276,12 @@ export class VisualOffice {
       const desk = AGENT_STATIONS[a.id] || { room: 'workstation', x: 200 + i * 30, y: 340, facing: -Math.PI / 2 };
       if (!this.actors.has(a.id)) {
         this.actors.set(a.id, {
-          x: desk.x,
-          y: desk.y,
-          room: desk.room,
-          targetRoom: desk.room,
-          path: [],
-          facing: desk.facing,
-          finalFacing: desk.facing,
-          nextWander: now + 5000 + Math.random() * 8000,
-          phase: i * 0.9
+          x: desk.x, y: desk.y, room: desk.room, targetRoom: desk.room,
+          path: [], facing: desk.facing, finalFacing: desk.facing,
+          nextWander: now + 6000 + Math.random() * 9000, phase: i * 0.9
         });
       }
-      if (this.runningIds.has(a.id)) {
+      if (this.runningIds.has(a.id) && now > this.meetingUntil) {
         const actor = this.actors.get(a.id);
         if (actor.targetRoom !== desk.room || Math.hypot(actor.x - desk.x, actor.y - desk.y) > 8) {
           this.sendActorTo(actor, desk.room, desk.x, desk.y, desk.facing);
@@ -251,77 +292,66 @@ export class VisualOffice {
 
   // --- Realistic Architectural Drawing ---
   drawFloorPlan(ctx, t) {
-    // Brushed slate building shell & corridors
-    ctx.fillStyle = '#13151b';
+    ctx.fillStyle = '#12141a';
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle architectural stone tile pattern in corridors
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.028)';
+    // Subtle stone floor grid
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.026)';
     ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 32) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-    }
-    for (let y = 0; y < H; y += 32) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-    }
+    for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
 
-    // Subtle corridor floor lighting guide strips
+    // Subtle glowing corridor guide lanes
     ctx.fillStyle = 'rgba(56, 232, 255, 0.045)';
     ctx.fillRect(100, 229, 860, 6);
     ctx.fillRect(521, 229, 6, 392);
     ctx.fillRect(120, 475, 404, 6);
 
-    // Draw all 8 rooms with realistic walls & real open doorways!
     for (const r of Object.values(ROOMS)) {
       this.drawRoomWithDoor(ctx, r);
     }
 
     // 1. BRIEFING ROOM
-    this.drawDropShadow(ctx, 72, 34, 122, 10);
     ctx.fillStyle = '#e5e7eb';
     ctx.fillRect(72, 32, 122, 10);
     ctx.fillStyle = '#334155';
     ctx.fillRect(126, 54, 14, 14);
-    // Soft projector beam cone
     const projGrad = ctx.createLinearGradient(133, 62, 133, 36);
     projGrad.addColorStop(0, 'rgba(147, 197, 253, 0.25)');
     projGrad.addColorStop(1, 'rgba(147, 197, 253, 0.02)');
     ctx.fillStyle = projGrad;
     ctx.beginPath(); ctx.moveTo(133, 60); ctx.lineTo(76, 42); ctx.lineTo(190, 42); ctx.closePath(); ctx.fill();
     for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 4; col++) {
-        this.drawChair(ctx, 64 + col * 44, 104 + row * 38);
-      }
+      for (let col = 0; col < 4; col++) this.drawChair(ctx, 64 + col * 44, 104 + row * 38);
     }
 
-    // 2. MEETING ROOM
-    // Wall display + glass whiteboard + credenza
+    // 2. MEETING ROOM (Highlights subtly during active team huddle!)
+    const inMeeting = performance.now() < this.meetingUntil;
+    if (inMeeting) {
+      ctx.fillStyle = 'rgba(167, 139, 250, 0.07)';
+      ctx.fillRect(288, 20, 364, 192);
+    }
     ctx.fillStyle = '#090f1d';
-    ctx.fillRect(422, 26, 94, 10);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(424, 34, 90, 2);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(540, 26, 62, 8);
+    ctx.fillRect(422, 26, 94, 12);
+    ctx.fillStyle = inMeeting ? '#ec4899' : '#38bdf8';
+    ctx.fillRect(424, 36, 90, 2);
+    // Live analog wall clock in Meeting Room
+    this.drawWallClock(ctx, 566, 34, t);
     this.drawWoodFurniture(ctx, 336, 26, 64, 22);
-    // Conference carpet + walnut conference table
     ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
     ctx.fillRect(344, 72, 252, 106);
     this.drawWoodFurniture(ctx, 366, 92, 208, 56, true);
-    // Center power/AV strip + laptops on conference table
     ctx.fillStyle = '#111827';
     ctx.fillRect(426, 114, 88, 12);
-    ctx.fillStyle = '#38e8ff';
-    ctx.fillRect(466, 118, 8, 4);
+    ctx.fillStyle = inMeeting ? '#ec4899' : '#38e8ff';
+    ctx.fillRect(464, 118, 12, 4);
     this.drawLaptop(ctx, 392, 100);
     this.drawLaptop(ctx, 514, 128);
-    for (let i = 0; i < 5; i++) {
-      this.drawChair(ctx, 392 + i * 39, 78);
-      this.drawChair(ctx, 392 + i * 39, 162);
-    }
+    for (const s of MEETING_SEATS) this.drawChair(ctx, s.x, s.y);
     this.drawPlant(ctx, 308, 42);
     this.drawPlant(ctx, 632, 42);
 
-    // 3. MAIN BRAIN EXECUTIVE SUITE
+    // 3. MANAGER SUITE
     ctx.fillStyle = '#252938';
     ctx.fillRect(756, 68, 174, 114);
     this.drawWoodFurniture(ctx, 782, 86, 122, 44, true);
@@ -332,18 +362,8 @@ export class VisualOffice {
     this.drawChair(ctx, 868, 148);
     this.drawPlant(ctx, 730, 42);
     this.drawPlant(ctx, 956, 42);
-    // Subtle floating holographic Main Brain core centerpiece on executive desk
-    const pulse = 10 + Math.sin(t * 2.2) * 1.2;
-    const coreG = ctx.createRadialGradient(842, 106, 1, 842, 106, pulse + 6);
-    coreG.addColorStop(0, '#ffffff');
-    coreG.addColorStop(0.35, 'rgba(236, 72, 153, 0.85)');
-    coreG.addColorStop(0.75, 'rgba(59, 130, 246, 0.45)');
-    coreG.addColorStop(1, 'rgba(59, 130, 246, 0)');
-    ctx.fillStyle = coreG;
-    ctx.beginPath(); ctx.arc(842, 106, pulse + 6, 0, Math.PI * 2); ctx.fill();
-    this.drawTag(ctx, 842, 46, this.bossBubble, '#a78bfa');
 
-    // 4. CONTENT & VIDEO STUDIO (Workstation Bay — 4 realistic dual-monitor desks)
+    // 4. CONTENT & VIDEO STUDIO
     const ws = [
       { x: 124, y: 274, id: 'anim2d' },
       { x: 296, y: 274, id: 'affil' },
@@ -355,7 +375,6 @@ export class VisualOffice {
       const run = this.runningIds.has(d.id);
       this.drawMonitor(ctx, d.x + 20, d.y + 4, 36, 12, run ? '#fbbf24' : '#38bdf8');
       this.drawMonitor(ctx, d.x + 66, d.y + 4, 36, 12, run ? '#fbbf24' : '#a78bfa');
-      // Keyboard + mouse + coffee mug
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(d.x + 42, d.y + 21, 34, 6);
       ctx.fillStyle = '#f472b6';
@@ -365,35 +384,169 @@ export class VisualOffice {
     this.drawWoodFurniture(ctx, 90, 434, 162, 16);
     this.drawPlant(ctx, 86, 276);
     this.drawPlant(ctx, 468, 436);
+    this.drawCeilingFan(ctx, 278, 355, t);
 
-    // 5. COMMAND CENTER (Tactical Wall Map + Dual Multi-Monitor Consoles + Server Racks)
-    // Wall display housing
-    this.drawDropShadow(ctx, 646, 266, 354, 72);
-    ctx.fillStyle = '#071224';
-    ctx.fillRect(646, 264, 354, 72);
-    ctx.strokeStyle = 'rgba(56, 232, 255, 0.65)';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(646, 264, 354, 72);
-    // Live analytics charts (left)
-    for (let b = 0; b < 5; b++) {
-      const bh = 10 + ((b * 9 + Math.floor(t * 1.5)) % 22);
-      ctx.fillStyle = b % 2 ? '#38e8ff' : '#a78bfa';
-      ctx.fillRect(660 + b * 9, 324 - bh, 5, bh);
+    // 5. HYPER-REALISTIC COMMAND CENTER (Live Moving Analytics, Radar Sweep & Data Arcs!)
+    this.drawCommandCenterAnalytics(ctx, t);
+
+    // 6. LOUNGE
+    ctx.fillStyle = '#2c2836';
+    ctx.fillRect(52, 566, 134, 78);
+    this.drawDropShadow(ctx, 58, 522, 120, 32);
+    ctx.fillStyle = '#2b2f3c';
+    ctx.beginPath(); ctx.roundRect(58, 518, 120, 32, 6); ctx.fill();
+    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.stroke();
+    this.drawWoodFurniture(ctx, 82, 584, 74, 34, true);
+    this.drawWarmLight(ctx, 200, 560, 32);
+    this.drawPlant(ctx, 206, 522);
+
+    // 7. PANTRY & COFFEE BAR (with animated espresso steam!)
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(270, 512, 34, 48);
+    ctx.fillStyle = '#fde047'; ctx.fillRect(278, 524, 6, 6);
+    ctx.fillStyle = '#f472b6'; ctx.fillRect(288, 530, 6, 6);
+    ctx.fillStyle = '#2e3342';
+    ctx.fillRect(312, 512, 162, 30);
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(322, 516, 22, 20);
+    // Animated coffee steam
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1.2;
+    const steamY = (t * 14) % 10;
+    ctx.beginPath(); ctx.moveTo(333, 514 - steamY); ctx.lineTo(335, 509 - steamY); ctx.stroke();
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(356, 516, 30, 18);
+    ctx.fillStyle = '#64748b'; ctx.fillRect(404, 518, 28, 16);
+    this.drawWoodFurniture(ctx, 312, 582, 114, 38, true);
+    for (let s = 0; s < 3; s++) {
+      ctx.fillStyle = '#5c3a21';
+      ctx.beginPath(); ctx.arc(334 + s * 34, 632, 8.5, 0, Math.PI * 2); ctx.fill();
     }
-    // World map (center)
-    ctx.fillStyle = 'rgba(56, 232, 255, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(792, 294, 28, 14, -0.2, 0, Math.PI * 2);
-    ctx.ellipse(856, 292, 24, 16, 0.1, 0, Math.PI * 2);
-    ctx.ellipse(914, 296, 30, 15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const ping = 2 + Math.sin(t * 4) * 1;
-    ctx.fillStyle = '#ec4899';
-    ctx.beginPath(); ctx.arc(912, 300, ping, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#34d399';
-    ctx.beginPath(); ctx.arc(788, 292, ping, 0, Math.PI * 2); ctx.fill();
 
-    // Command Consoles (Row 1: Posting; Row 2: Inbox/Calendar)
+    // 8. SERVER & COMMS ROOM
+    this.drawServerRack(ctx, 1028, 584, t + 2.0);
+    this.drawWoodFurniture(ctx, 874, 594, 104, 30, true);
+    this.drawMonitor(ctx, 888, 598, 30, 10, this.runningIds.has('messenger') ? '#fbbf24' : '#c084fc');
+    this.drawMonitor(ctx, 926, 598, 30, 10, this.runningIds.has('messenger') ? '#fbbf24' : '#38e8ff');
+    this.drawChair(ctx, 924, 634);
+
+    // Subtle warm sconce glows
+    this.drawWarmLight(ctx, 316, 28, 28);
+    this.drawWarmLight(ctx, 740, 28, 28);
+    this.drawWarmLight(ctx, 948, 28, 28);
+    this.drawWarmLight(ctx, 554, 290, 26);
+
+    // Clean floor sparkles left by the Janitor
+    this.cleanSparkles = this.cleanSparkles.filter((sp) => performance.now() - sp.born < 1800);
+    for (const sp of this.cleanSparkles) {
+      const a = 1 - (performance.now() - sp.born) / 1800;
+      ctx.fillStyle = `rgba(125, 249, 255, ${(a * 0.7).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, 2.2 * a, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  /**
+   * Command Center with realistic live moving analytics:
+   * - Rotating radar sweep over World Map
+   * - Moving glowing data-packet arcs between hubs
+   * - Real-time scrolling telemetry waveform
+   * - Animated bar chart & rotating KPI ring
+   * - Rotating holographic floor emitter
+   */
+  drawCommandCenterAnalytics(ctx, t) {
+    // Rotating subtle holo floor telemetry ring in Command Center
+    ctx.save();
+    ctx.translate(796, 434);
+    ctx.rotate(t * 0.25);
+    ctx.strokeStyle = 'rgba(56, 232, 255, 0.14)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // Giant Panoramic Wall Display (3 Live Panels)
+    this.drawDropShadow(ctx, 636, 266, 390, 76);
+    ctx.fillStyle = '#061020';
+    ctx.fillRect(636, 264, 390, 76);
+    ctx.strokeStyle = 'rgba(56, 232, 255, 0.7)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(636, 264, 390, 76);
+
+    // Panel 1 (Left): Live Animated Bar Chart + Scrolling Waveform
+    for (let b = 0; b < 6; b++) {
+      const h = 8 + Math.abs(Math.sin(t * 2.2 + b * 0.9)) * 22;
+      ctx.fillStyle = b % 2 ? '#38e8ff' : '#a78bfa';
+      ctx.fillRect(648 + b * 9, 304 - h, 5, h);
+    }
+    // Scrolling ECG/network throughput waveform
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (let px = 0; px < 64; px += 3) {
+      const wy = 324 + Math.sin(px * 0.35 - t * 6) * 5 * Math.cos(px * 0.12 + t);
+      if (px === 0) ctx.moveTo(646 + px, wy);
+      else ctx.lineTo(646 + px, wy);
+    }
+    ctx.stroke();
+
+    // Panel 2 (Center): Tactical World Map + Radar Sweep + Moving Data Arcs
+    const mx = 724, my = 270, mw = 198, mh = 64;
+    ctx.fillStyle = 'rgba(14, 30, 56, 0.75)';
+    ctx.fillRect(mx, my, mw, mh);
+
+    // Map continents
+    ctx.fillStyle = 'rgba(56, 232, 255, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(mx + 42, my + 28, 24, 13, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(mx + 102, my + 26, 22, 15, 0.1, 0, Math.PI * 2);
+    ctx.ellipse(mx + 158, my + 30, 26, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Moving Radar Sweep Bar across the World Map
+    const sweepX = mx + ((t * 52) % mw);
+    const sweepG = ctx.createLinearGradient(sweepX - 24, my, sweepX, my);
+    sweepG.addColorStop(0, 'rgba(56, 232, 255, 0)');
+    sweepG.addColorStop(1, 'rgba(56, 232, 255, 0.38)');
+    ctx.fillStyle = sweepG;
+    ctx.fillRect(Math.max(mx, sweepX - 24), my, Math.min(24, sweepX - mx), mh);
+
+    // Moving glowing data packets arcing between continents
+    const routes = [
+      { x1: mx + 44, y1: my + 26, x2: mx + 104, y2: my + 24, c: '#34d399', sp: 0.55 },
+      { x1: mx + 104, y1: my + 24, x2: mx + 160, y2: my + 32, c: '#ec4899', sp: 0.42 },
+      { x1: mx + 160, y1: my + 32, x2: mx + 44, y2: my + 30, c: '#fbbf24', sp: 0.35 }
+    ];
+    for (const rt of routes) {
+      const p = (t * rt.sp) % 1;
+      const cx = (rt.x1 + rt.x2) / 2;
+      const cy = Math.min(rt.y1, rt.y2) - 16;
+      const bx = (1 - p) * (1 - p) * rt.x1 + 2 * (1 - p) * p * cx + p * p * rt.x2;
+      const by = (1 - p) * (1 - p) * rt.y1 + 2 * (1 - p) * p * cy + p * p * rt.y2;
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(rt.x1, rt.y1); ctx.quadraticCurveTo(cx, cy, rt.x2, rt.y2); ctx.stroke();
+
+      ctx.fillStyle = rt.c;
+      ctx.beginPath(); ctx.arc(bx, by, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Panel 3 (Right): Rotating KPI Donut Gauge + Live Telemetry Text
+    const gx = 968, gy = 296;
+    ctx.strokeStyle = 'rgba(148,163,184,0.2)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(gx, gy, 16, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ec4899';
+    ctx.beginPath(); ctx.arc(gx, gy, 16, t * 1.4, t * 1.4 + Math.PI * 1.35); ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 8px "Inter", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('LIVE', gx, gy);
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = '600 7.5px "Inter", sans-serif';
+    ctx.fillText(`${98 + Math.floor(Math.sin(t) * 1.5)}% OPS`, gx, gy + 28);
+
+    // Two Tactical Consoles
     const drawConsole = (cy, active) => {
       this.drawDropShadow(ctx, 646, cy + 4, 298, 34);
       ctx.fillStyle = '#252a36';
@@ -418,53 +571,29 @@ export class VisualOffice {
     this.drawServerRack(ctx, 578, 272, t);
     this.drawServerRack(ctx, 1024, 464, t + 1.1);
     this.drawPlant(ctx, 584, 526);
-
-    // 6. LOUNGE (Bottom-Left)
-    ctx.fillStyle = '#2c2836';
-    ctx.fillRect(52, 566, 134, 78);
-    // Plush dark leather sofa
-    this.drawDropShadow(ctx, 58, 522, 120, 32);
-    ctx.fillStyle = '#2b2f3c';
-    ctx.beginPath(); ctx.roundRect(58, 518, 120, 32, 6); ctx.fill();
-    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.stroke();
-    this.drawWoodFurniture(ctx, 82, 584, 74, 34, true);
-    this.drawWarmLight(ctx, 200, 560, 32);
-    this.drawPlant(ctx, 206, 522);
-
-    // 7. PANTRY & COFFEE BAR (Bottom-Center-Left)
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(270, 512, 34, 48); // Stainless fridge
-    ctx.fillStyle = '#fde047'; ctx.fillRect(278, 524, 6, 6);
-    ctx.fillStyle = '#f472b6'; ctx.fillRect(288, 530, 6, 6);
-    ctx.fillStyle = '#2e3342';
-    ctx.fillRect(312, 512, 162, 30); // Countertop
-    ctx.fillStyle = '#0f172a'; ctx.fillRect(322, 516, 22, 20); // Espresso machine
-    ctx.fillStyle = '#1e293b'; ctx.fillRect(356, 516, 30, 18); // Microwave
-    ctx.fillStyle = '#64748b'; ctx.fillRect(404, 518, 28, 16); // Sink
-    this.drawWoodFurniture(ctx, 312, 582, 114, 38, true);
-    for (let s = 0; s < 3; s++) {
-      ctx.fillStyle = '#5c3a21';
-      ctx.beginPath(); ctx.arc(334 + s * 34, 632, 8.5, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // 8. SERVER & COMMS ROOM (Bottom-Right)
-    this.drawServerRack(ctx, 1028, 584, t + 2.0);
-    this.drawWoodFurniture(ctx, 874, 594, 104, 30, true);
-    this.drawMonitor(ctx, 888, 598, 30, 10, this.runningIds.has('messenger') ? '#fbbf24' : '#c084fc');
-    this.drawMonitor(ctx, 926, 598, 30, 10, this.runningIds.has('messenger') ? '#fbbf24' : '#38e8ff');
-    this.drawChair(ctx, 924, 634);
-
-    // Subtle warm architectural sconce lighting pools
-    this.drawWarmLight(ctx, 316, 28, 28);
-    this.drawWarmLight(ctx, 740, 28, 28);
-    this.drawWarmLight(ctx, 948, 28, 28);
-    this.drawWarmLight(ctx, 554, 290, 26);
-    this.drawWarmLight(ctx, 64, 290, 26);
   }
 
-  /**
-   * Draws a room with crisp architectural walls AND an actual open doorway gap + glass door swing arc!
-   */
+  drawWallClock(ctx, cx, cy, t) {
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = '#38e8ff';
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(t * 0.5) * 5, cy + Math.sin(t * 0.5) * 5); ctx.stroke();
+  }
+
+  drawCeilingFan(ctx, cx, cy, t) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * 2.2);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(14, 0); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawRoomWithDoor(ctx, r) {
     ctx.fillStyle = r.floor;
     ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -472,48 +601,32 @@ export class VisualOffice {
     ctx.strokeStyle = r.accent;
     ctx.lineWidth = 2.2;
     const halfD = r.doorW / 2;
+    const seg = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
 
-    const seg = (x1, y1, x2, y2) => {
-      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    };
-
-    // Top wall
     if (r.doorSide === 'top') {
       seg(r.x, r.y, r.doorPos - halfD, r.y);
       seg(r.doorPos + halfD, r.y, r.x + r.w, r.y);
       this.drawDoorLeaf(ctx, r.doorPos - halfD, r.y, r.doorW, 'down');
-    } else {
-      seg(r.x, r.y, r.x + r.w, r.y);
-    }
+    } else seg(r.x, r.y, r.x + r.w, r.y);
 
-    // Bottom wall
     if (r.doorSide === 'bottom') {
       seg(r.x, r.y + r.h, r.doorPos - halfD, r.y + r.h);
       seg(r.doorPos + halfD, r.y + r.h, r.x + r.w, r.y + r.h);
       this.drawDoorLeaf(ctx, r.doorPos - halfD, r.y + r.h, r.doorW, 'up');
-    } else {
-      seg(r.x, r.y + r.h, r.x + r.w, r.y + r.h);
-    }
+    } else seg(r.x, r.y + r.h, r.x + r.w, r.y + r.h);
 
-    // Left wall
     if (r.doorSide === 'left') {
       seg(r.x, r.y, r.x, r.doorPos - halfD);
       seg(r.x, r.doorPos + halfD, r.x, r.y + r.h);
       this.drawDoorLeaf(ctx, r.x, r.doorPos - halfD, r.doorW, 'right');
-    } else {
-      seg(r.x, r.y, r.x, r.y + r.h);
-    }
+    } else seg(r.x, r.y, r.x, r.y + r.h);
 
-    // Right wall
     if (r.doorSide === 'right') {
       seg(r.x + r.w, r.y, r.x + r.w, r.doorPos - halfD);
       seg(r.x + r.w, r.doorPos + halfD, r.x + r.w, r.y + r.h);
       this.drawDoorLeaf(ctx, r.x + r.w, r.doorPos - halfD, r.doorW, 'left');
-    } else {
-      seg(r.x + r.w, r.y, r.x + r.w, r.y + r.h);
-    }
+    } else seg(r.x + r.w, r.y, r.x + r.w, r.y + r.h);
 
-    // Clean room title tag
     ctx.font = '600 9px "Space Grotesk", sans-serif';
     const tw = ctx.measureText(r.label).width + 12;
     ctx.fillStyle = '#0e1017';
@@ -526,38 +639,25 @@ export class VisualOffice {
 
   drawDoorLeaf(ctx, hx, hy, w, swingDir) {
     ctx.save();
-    // Subtle threshold sill
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
     if (swingDir === 'up') {
-      ctx.arc(hx, hy, w * 0.72, -Math.PI / 2, 0);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
+      ctx.arc(hx, hy, w * 0.72, -Math.PI / 2, 0); ctx.stroke();
+      ctx.setLineDash([]); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy - w * 0.72); ctx.stroke();
     } else if (swingDir === 'down') {
-      ctx.arc(hx, hy, w * 0.72, 0, Math.PI / 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
+      ctx.arc(hx, hy, w * 0.72, 0, Math.PI / 2); ctx.stroke();
+      ctx.setLineDash([]); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy + w * 0.72); ctx.stroke();
     } else if (swingDir === 'right') {
-      ctx.arc(hx, hy, w * 0.72, 0, Math.PI / 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
+      ctx.arc(hx, hy, w * 0.72, 0, Math.PI / 2); ctx.stroke();
+      ctx.setLineDash([]); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + w * 0.72, hy); ctx.stroke();
     } else if (swingDir === 'left') {
-      ctx.arc(hx, hy, w * 0.72, Math.PI / 2, Math.PI);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
+      ctx.arc(hx, hy, w * 0.72, Math.PI / 2, Math.PI); ctx.stroke();
+      ctx.setLineDash([]); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - w * 0.72, hy); ctx.stroke();
     }
     ctx.restore();
@@ -578,27 +678,17 @@ export class VisualOffice {
     ctx.strokeStyle = '#2d1b0f';
     ctx.lineWidth = 1.4;
     ctx.strokeRect(x, y, w, h);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-    ctx.fillRect(x + 1, y + 1, w - 2, 3);
   }
 
   drawLaptop(ctx, x, y) {
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(x, y, 16, 11);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x + 1.5, y + 1.5, 13, 8);
+    ctx.fillStyle = '#94a3b8'; ctx.fillRect(x, y, 16, 11);
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(x + 1.5, y + 1.5, 13, 8);
   }
 
   drawMonitor(ctx, x, y, w, h, glowColor) {
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = glowColor;
-    ctx.globalAlpha = 0.3;
-    ctx.fillRect(x + 1.5, y + 1.5, w - 3, h - 3);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = glowColor;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = '#090d16'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = glowColor; ctx.globalAlpha = 0.3; ctx.fillRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    ctx.globalAlpha = 1; ctx.strokeStyle = glowColor; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h);
   }
 
   drawChair(ctx, cx, cy) {
@@ -606,9 +696,7 @@ export class VisualOffice {
     ctx.beginPath(); ctx.arc(cx + 1, cy + 2, 10, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#151822';
     ctx.beginPath(); ctx.roundRect(cx - 9, cy - 8, 18, 16, 5); ctx.fill();
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1; ctx.stroke();
   }
 
   drawPlant(ctx, x, y) {
@@ -625,16 +713,11 @@ export class VisualOffice {
 
   drawServerRack(ctx, x, y, t) {
     this.drawDropShadow(ctx, x, y, 42, 66);
-    ctx.fillStyle = '#0e121c';
-    ctx.fillRect(x, y, 42, 66);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1.3;
-    ctx.strokeRect(x, y, 42, 66);
+    ctx.fillStyle = '#0e121c'; ctx.fillRect(x, y, 42, 66);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.3; ctx.strokeRect(x, y, 42, 66);
     for (let i = 0; i < 5; i++) {
-      ctx.fillStyle = '#1b2436';
-      ctx.fillRect(x + 5, y + 6 + i * 11.5, 32, 8);
-      const blink = Math.sin(t * 3.5 + i * 1.3) > 0;
-      ctx.fillStyle = blink ? '#38e8ff' : '#34d399';
+      ctx.fillStyle = '#1b2436'; ctx.fillRect(x + 5, y + 6 + i * 11.5, 32, 8);
+      ctx.fillStyle = Math.sin(t * 3.5 + i * 1.3) > 0 ? '#38e8ff' : '#34d399';
       ctx.fillRect(x + 8, y + 8.5 + i * 11.5, 2.5, 2.5);
       ctx.fillStyle = i % 2 ? '#ec4899' : '#60a5fa';
       ctx.fillRect(x + 13, y + 8.5 + i * 11.5, 2.5, 2.5);
@@ -652,106 +735,122 @@ export class VisualOffice {
   drawTag(ctx, x, y, text, borderColor) {
     ctx.font = '500 9px "Inter", sans-serif';
     const tw = ctx.measureText(text).width + 12;
-    ctx.fillStyle = 'rgba(11, 13, 22, 0.9)';
-    ctx.beginPath();
-    ctx.roundRect(x - tw / 2, y - 8, tw, 16, 8);
-    ctx.fill();
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    ctx.fillStyle = 'rgba(11, 13, 22, 0.92)';
+    ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 8, tw, 16, 8); ctx.fill();
+    ctx.strokeStyle = borderColor; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x, y);
   }
 
-  /**
-   * Realistic Top-Down Modern Office Specialist (natural proportions, blazer, subtle AI accent, directional walking stride)
-   */
-  drawSpecialist(ctx, agent, actor, t) {
-    const look = SPECIALIST_LOOKS[agent.id] || { hair: '#1e1b24', skin: '#e8bc9c', jacket: '#1f2937', accent: '#38e8ff' };
-    const isOff = !agent.is_enabled;
-    const isRun = this.runningIds.has(agent.id);
-    const isHover = this.hoveredId === agent.id;
-    const walking = actor.path.length > 0;
-    const stride = walking ? Math.sin(t * 10 + actor.phase) * 3.2 : 0;
+  drawPerson(ctx, { x, y, facing, walking, phase, look, label, tagText, tagColor, isOff = false, isHighlight = false, extra = null }, t) {
+    const stride = walking ? Math.sin(t * 10 + phase) * 3.2 : 0;
 
     ctx.save();
     if (isOff) ctx.globalAlpha = 0.45;
 
-    // Soft ground shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(actor.x + 1, actor.y + 3, 12, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + 1, y + 3, 12, 9, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Subtle selection / active aura ring
-    if (isHover || isRun) {
-      ctx.strokeStyle = isRun ? '#fbbf24' : '#ec4899';
+    if (isHighlight) {
+      ctx.strokeStyle = tagColor || '#ec4899';
       ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(actor.x, actor.y, 16, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // Rotate top-down shoulders & head to face direction of travel / monitor!
     ctx.save();
-    ctx.translate(actor.x, actor.y);
-    ctx.rotate(actor.facing + Math.PI / 2);
+    ctx.translate(x, y);
+    ctx.rotate(facing + Math.PI / 2);
 
-    // Subtle arm swing when walking
+    // Optional Janitor push-broom/mop ahead of hands
+    if (extra === 'mop') {
+      const sweep = Math.sin(t * 7) * 5;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(4, -2); ctx.lineTo(sweep, -16); ctx.stroke();
+      ctx.fillStyle = '#38e8ff';
+      ctx.fillRect(sweep - 7, -18, 14, 4);
+    }
+
+    // Arms
     ctx.fillStyle = look.jacket;
     ctx.beginPath();
     ctx.roundRect(-12, -3 + stride, 5, 9, 2.5);
     ctx.roundRect(7, -3 - stride, 5, 9, 2.5);
     ctx.fill();
 
-    // Shoulders / tailored office blazer
+    // Tailored blazer/uniform shoulders
     ctx.fillStyle = look.jacket;
-    ctx.beginPath();
-    ctx.ellipse(0, 1, 10.5, 6.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 1, 10.5, 6.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 0.9; ctx.stroke();
 
-    // Subtle AI neural collar/lanyard glow (clean futuristic cue without looking like a cartoon robot)
+    // Subtle neural collar accent
     ctx.strokeStyle = look.accent;
     ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(0, -1, 5.5, 0.25, Math.PI - 0.25);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -1, 5.5, 0.25, Math.PI - 0.25); ctx.stroke();
 
-    // Natural head & hair from top-down view
+    // Natural head & hair
     ctx.fillStyle = look.skin;
-    ctx.beginPath();
-    ctx.arc(0, -1.5, 6.2, 0, Math.PI * 2);
-    ctx.fill();
-
+    ctx.beginPath(); ctx.arc(0, -1.5, 6.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = look.hair;
-    ctx.beginPath();
-    ctx.arc(0, 0.4, 6.4, -Math.PI * 0.15, Math.PI * 1.15);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0.4, 6.4, -Math.PI * 0.15, Math.PI * 1.15); ctx.fill();
 
     ctx.restore();
     ctx.restore();
 
-    // Crisp status tag only when working, waiting, or showing a bubble
-    const bubble = this.bubbles.get(agent.id);
-    if (isRun || bubble) {
-      this.drawTag(ctx, actor.x, actor.y - 22, (bubble || 'Working').slice(0, 18), isRun ? '#fbbf24' : look.accent);
-    } else if (isOff) {
-      this.drawTag(ctx, actor.x, actor.y - 22, 'Off', '#64748b');
-    } else if (agent.waiting_for_creators) {
-      this.drawTag(ctx, actor.x, actor.y - 22, 'Waiting', '#fb923c');
-    }
+    if (tagText) this.drawTag(ctx, x, y - 22, tagText, tagColor || look.accent);
 
-    // Clean nameplate below
     ctx.font = '500 9px "Inter", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = isHover ? '#ffffff' : '#cbd5e1';
-    ctx.fillText(agent.short_name, actor.x, actor.y + 13);
+    ctx.fillStyle = isHighlight ? '#ffffff' : '#cbd5e1';
+    ctx.fillText(label, x, y + 13);
+  }
+
+  drawCoffeeRover(ctx, t) {
+    const r = this.rover;
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    ctx.rotate(r.facing);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath(); ctx.ellipse(1, 2, 11, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.roundRect(-9, -7, 18, 14, 5); ctx.fill();
+    ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 1.2; ctx.stroke();
+    // Two little espresso cups on the tray
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath(); ctx.arc(-2, -2, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(3, 2, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.font = '500 8px "Inter", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f9a8d4';
+    ctx.fillText('Coffee Rover', r.x, r.y + 12);
+    void t;
+  }
+
+  stepPath(actor, speed) {
+    if (!actor.path.length) return false;
+    const nextPt = actor.path[0];
+    const dx = nextPt.x - actor.x;
+    const dy = nextPt.y - actor.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= speed) {
+      actor.x = nextPt.x;
+      actor.y = nextPt.y;
+      actor.path.shift();
+      if (actor.path.length === 0) {
+        actor.room = actor.targetRoom;
+        actor.facing = actor.finalFacing;
+      }
+    } else {
+      actor.x += (dx / dist) * speed;
+      actor.y += (dy / dist) * speed;
+      actor.facing = Math.atan2(dy, dx);
+    }
+    return true;
   }
 
   loop(now) {
@@ -760,15 +859,62 @@ export class VisualOffice {
 
     const t = now * 0.001;
     const ctx = this.ctx;
+    const inMeeting = now < this.meetingUntil;
 
-    // Update doorway-respecting movement for all 10 specialists
+    // 1. Update Manager
+    if (!this.stepPath(this.manager, inMeeting ? 2.4 : 1.0) && !inMeeting && now > this.manager.nextPatrol) {
+      const spots = [
+        { room: 'executive', x: 842, y: 68, f: Math.PI / 2, b: 'Overseeing Ops' },
+        { room: 'command', x: 790, y: 342, f: -Math.PI / 2, b: 'Checking Telemetry' },
+        { room: 'workstation', x: 274, y: 356, f: -Math.PI / 2, b: 'Reviewing Studio' }
+      ];
+      const pick = spots[Math.floor(Math.random() * spots.length)];
+      this.sendActorTo(this.manager, pick.room, pick.x, pick.y, pick.f);
+      this.manager.bubble = pick.b;
+      this.manager.nextPatrol = now + 11000;
+    }
+
+    // 2. Update Janitor (sweeps rooms & hallways cleanly through doors!)
+    const janitorMoving = this.stepPath(this.janitor, 0.9);
+    if (janitorMoving && Math.random() < 0.08) {
+      this.cleanSparkles.push({ x: this.janitor.x, y: this.janitor.y, born: now });
+    }
+    if (!janitorMoving && now > this.janitor.nextPatrol) {
+      const stops = [
+        { room: 'pantry', x: 374, y: 552 },
+        { room: 'lounge', x: 148, y: 576 },
+        { room: 'briefing', x: 132, y: 174 },
+        { room: 'meeting', x: 470, y: 178 },
+        { room: 'command', x: 618, y: 420 },
+        { room: 'workstation', x: 274, y: 424 }
+      ];
+      const stop = stops[this.janitor.patrolIdx % stops.length];
+      this.janitor.patrolIdx++;
+      this.sendActorTo(this.janitor, stop.room, stop.x, stop.y, 0);
+      this.janitor.nextPatrol = now + 4000;
+    }
+
+    // 3. Update Autonomous Coffee Rover along open corridors
+    const rTarget = this.roverRoute[this.rover.idx];
+    const rdx = rTarget.x - this.rover.x;
+    const rdy = rTarget.y - this.rover.y;
+    const rdist = Math.hypot(rdx, rdy);
+    if (rdist <= 1.2) {
+      this.rover.idx = (this.rover.idx + 1) % this.roverRoute.length;
+    } else {
+      this.rover.x += (rdx / rdist) * 0.85;
+      this.rover.y += (rdy / rdist) * 0.85;
+      this.rover.facing = Math.atan2(rdy, rdx);
+    }
+
+    // 4. Update all 10 Specialists
     for (const a of this.agents) {
       const actor = this.actors.get(a.id);
       if (!actor) continue;
       const desk = AGENT_STATIONS[a.id] || { room: 'workstation', x: 250, y: 340, facing: -Math.PI / 2 };
       const isRun = this.runningIds.has(a.id);
 
-      if (actor.path.length === 0) {
+      if (!this.stepPath(actor, inMeeting || isRun ? 2.5 : 1.05) && !inMeeting) {
         if (isRun) {
           if (actor.room !== desk.room || Math.hypot(actor.x - desk.x, actor.y - desk.y) > 4) {
             this.sendActorTo(actor, desk.room, desk.x, desk.y, desk.facing);
@@ -778,36 +924,13 @@ export class VisualOffice {
             this.sendActorTo(actor, 'lounge', 110 + (actor.phase * 15) % 85, 555 + (actor.phase * 11) % 60, Math.PI / 2);
           }
         } else if (now > actor.nextWander) {
-          if (Math.random() < 0.65) {
+          if (Math.random() < 0.72) {
             this.sendActorTo(actor, desk.room, desk.x, desk.y, desk.facing);
           } else {
             const spot = HANGOUTS[Math.floor(Math.random() * HANGOUTS.length)];
             this.sendActorTo(actor, spot.room, spot.x, spot.y, spot.facing);
           }
-          actor.nextWander = now + 9000 + Math.random() * 10000;
-        }
-      }
-
-      // Follow doorway waypoint queue strictly (zero wall clipping!)
-      if (actor.path.length > 0) {
-        const nextPt = actor.path[0];
-        const dx = nextPt.x - actor.x;
-        const dy = nextPt.y - actor.y;
-        const dist = Math.hypot(dx, dy);
-        const speed = isRun ? 2.4 : 1.05;
-
-        if (dist <= speed) {
-          actor.x = nextPt.x;
-          actor.y = nextPt.y;
-          actor.path.shift();
-          if (actor.path.length === 0) {
-            actor.room = actor.targetRoom;
-            actor.facing = actor.finalFacing;
-          }
-        } else {
-          actor.x += (dx / dist) * speed;
-          actor.y += (dy / dist) * speed;
-          actor.facing = Math.atan2(dy, dx);
+          actor.nextWander = now + 10000 + Math.random() * 10000;
         }
       }
     }
@@ -815,13 +938,89 @@ export class VisualOffice {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
     this.drawFloorPlan(ctx, t);
+    this.drawCoffeeRover(ctx, t);
 
-    const sorted = [...this.agents].sort((a, b) => (this.actors.get(a.id)?.y || 0) - (this.actors.get(b.id)?.y || 0));
-    for (const a of sorted) {
+    // Draw Manager, Janitor, and all 10 Specialists sorted by Y
+    const drawList = [];
+
+    drawList.push({
+      y: this.manager.y,
+      fn: () =>
+        this.drawPerson(
+          ctx,
+          {
+            x: this.manager.x,
+            y: this.manager.y,
+            facing: this.manager.facing,
+            walking: this.manager.path.length > 0,
+            phase: 0.2,
+            look: { hair: '#1e1b24', skin: '#ecc3a4', jacket: '#311b47', accent: '#fbbf24' },
+            label: 'AI Manager',
+            tagText: this.manager.bubble,
+            tagColor: '#ec4899',
+            isHighlight: inMeeting
+          },
+          t
+        )
+    });
+
+    drawList.push({
+      y: this.janitor.y,
+      fn: () =>
+        this.drawPerson(
+          ctx,
+          {
+            x: this.janitor.x,
+            y: this.janitor.y,
+            facing: this.janitor.facing,
+            walking: this.janitor.path.length > 0,
+            phase: 1.7,
+            look: { hair: '#3f3f46', skin: '#e5b899', jacket: '#115e59', accent: '#2dd4bf' },
+            label: 'Janitor',
+            tagText: this.janitor.path.length > 0 ? 'Cleaning' : null,
+            tagColor: '#2dd4bf',
+            extra: 'mop'
+          },
+          t
+        )
+    });
+
+    for (const a of this.agents) {
       const actor = this.actors.get(a.id);
-      if (actor) this.drawSpecialist(ctx, a, actor, t);
+      if (!actor) continue;
+      const isRun = this.runningIds.has(a.id);
+      const isOff = !a.is_enabled;
+      const isHover = this.hoveredId === a.id;
+      const bubble = this.bubbles.get(a.id);
+      const look = SPECIALIST_LOOKS[a.id] || { hair: '#1e1b24', skin: '#e8bc9c', jacket: '#1f2937', accent: '#38e8ff' };
+
+      const tagText = isRun || bubble ? (bubble || 'Working').slice(0, 18) : isOff ? 'Off' : a.waiting_for_creators ? 'Waiting' : null;
+      const tagColor = isRun ? '#fbbf24' : isOff ? '#64748b' : a.waiting_for_creators ? '#fb923c' : look.accent;
+
+      drawList.push({
+        y: actor.y,
+        fn: () =>
+          this.drawPerson(
+            ctx,
+            {
+              x: actor.x,
+              y: actor.y,
+              facing: actor.facing,
+              walking: actor.path.length > 0,
+              phase: actor.phase,
+              look,
+              label: a.short_name,
+              tagText,
+              tagColor,
+              isOff,
+              isHighlight: isHover || isRun
+            },
+            t
+          )
+      });
     }
 
+    drawList.sort((a, b) => a.y - b.y).forEach((item) => item.fn());
     ctx.restore();
   }
 }

@@ -292,6 +292,24 @@ function seedOrUpgradeRoster() {
   if (!getSetting('elevenlabs_voice_id')) {
     setSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh');
   }
+
+  // Keep specific role-accurate short names synchronized on existing DBs
+  const specificShortNames = {
+    anim2d: '2D Story Anim',
+    affil: 'Affiliate Video',
+    gta6: 'GTA6 Clipper',
+    tiktok: 'TikTok Poster',
+    fbreels: 'FB Reels Poster',
+    discord: 'Discord Poster',
+    fbpage: 'IT Portfolio',
+    email: 'Email Priority',
+    gcal: 'Google Cal',
+    messenger: 'Messenger AI'
+  };
+  const updName = db.prepare('UPDATE agents SET short_name = ? WHERE id = ?');
+  for (const [id, sn] of Object.entries(specificShortNames)) {
+    updName.run(sn, id);
+  }
 }
 
 export function getSetting(key, fallback = null) {

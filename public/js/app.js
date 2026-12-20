@@ -38,6 +38,7 @@ const voice = new VoiceEngine({
 
       if (res.transcript) {
         $('cmdInput').value = res.transcript;
+        office.callTeamMeeting(res.transcript);
       }
 
       voice.keepAwake(22000);
@@ -313,6 +314,7 @@ async function handleCommand(text) {
   const clean = String(text || '').trim();
   if (!clean) return;
   orb.pulseBurst();
+  office.callTeamMeeting(clean);
   showPopupCircle('Thinking', [], clean);
 
   try {
