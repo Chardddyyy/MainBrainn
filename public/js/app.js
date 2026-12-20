@@ -825,18 +825,28 @@ async function boot() {
   document.addEventListener('pointerdown', ensureHandsFree, { once: true });
   document.addEventListener('keydown', ensureHandsFree, { once: true });
 
-  // Auto-refresh live state every 30s so new Aprosopo Messenger chats appear & trigger device alerts
+  // Auto-refresh live state every 30s so new Messenger chats & Google Calendar events appear + alert
   let lastMessengerKey = '';
+  let lastCalendarKey = '';
   setInterval(async () => {
     try {
       const fresh = await api.getState();
       const mSum = (fresh.summaries || []).find((s) => s.id === 'messenger');
-      const newest = mSum?.details?.[0];
-      const key = newest ? `${newest.who}|${newest.time}|${newest.text}` : '';
-      if (lastMessengerKey && key && key !== lastMessengerKey) {
-        notifyDevice(`New Messenger · ${newest.who}`, newest.text);
+      const newestMsg = mSum?.details?.[0];
+      const msgKey = newestMsg ? `${newestMsg.who}|${newestMsg.time}|${newestMsg.text}` : '';
+      if (lastMessengerKey && msgKey && msgKey !== lastMessengerKey) {
+        notifyDevice(`New Messenger · ${newestMsg.who}`, newestMsg.text);
       }
-      if (key) lastMessengerKey = key;
+      if (msgKey) lastMessengerKey = msgKey;
+
+      const cSum = (fresh.summaries || []).find((s) => s.id === 'gcalendar');
+      const newestCal = cSum?.details?.[0];
+      const calKey = cSum ? `${cSum.headline}|${newestCal?.who || ''}|${newestCal?.time || ''}` : '';
+      if (lastCalendarKey && calKey && calKey !== lastCalendarKey && newestCal) {
+        notifyDevice(`Google Calendar · ${newestCal.who}`, `${newestCal.time} — ${newestCal.text}`);
+      }
+      if (calKey) lastCalendarKey = calKey;
+
       applyState(fresh);
     } catch {
       // Ignore transient poll errors

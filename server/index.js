@@ -518,10 +518,67 @@ async function syncMessengerFromGmail() {
   }
 }
 
+// --- Live Auto-Sync: Pulls upcoming Google Calendar events every 30 seconds ---
+async function syncGoogleCalendar() {
+  try {
+    const { stdout } = await execFileAsync(
+      'gcalendar',
+      ['readonly', 'events', '--max', '12', '--json'],
+      { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
+    );
+    const parsed = JSON.parse(stdout || '[]');
+    const list = Array.isArray(parsed) ? parsed : [];
+
+    const nowDate = new Date();
+    const todayStr = nowDate.toISOString().slice(0, 10);
+    const seen = new Set();
+    const details = [];
+    let todayCount = 0;
+
+    for (const ev of list) {
+      const title = String(ev.summary || '').trim();
+      if (!title || title === 'Happy birthday!') continue;
+      const rawStart = ev.start?.dateTime || ev.start?.date || '';
+      if (!rawStart) continue;
+      const dedupeKey = `${title}|${rawStart}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      if (rawStart.slice(0, 10) === todayStr) todayCount++;
+
+      const d = new Date(rawStart);
+      const isDateOnly = !ev.start?.dateTime;
+      const timeLabel = !Number.isNaN(d.getTime())
+        ? isDateOnly
+          ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+          : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+        : rawStart;
+
+      const note = String(ev.description || ev.location || 'Scheduled on Google Calendar').trim();
+      details.push({ who: title, time: timeLabel, text: note });
+      if (details.length >= 6) break;
+    }
+
+    upsertSummary('gcalendar', {
+      status: 'connected',
+      headline: todayCount
+        ? `${todayCount} event${todayCount === 1 ? '' : 's'} scheduled today (${details.length} upcoming synced).`
+        : details.length
+          ? `Today is clear — ${details.length} upcoming event${details.length === 1 ? '' : 's'} synced from Google Calendar.`
+          : 'Today is clear — 0 upcoming events on Google Calendar.',
+      details
+    });
+  } catch {
+    // Non-fatal if gcalendar CLI is temporarily unavailable
+  }
+}
+
 server.listen(PORT, HOST, () => {
   console.log(`\n  ✦ MAIN BRAIN CORE ONLINE`);
   console.log(`  ✦ Local URL: http://localhost:${PORT}`);
   console.log(`  ✦ Database:  data/mainbrain.db (SQLite)\n`);
   syncMessengerFromGmail();
+  syncGoogleCalendar();
   setInterval(syncMessengerFromGmail, 30_000);
+  setInterval(syncGoogleCalendar, 30_000);
 });
