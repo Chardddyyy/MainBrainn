@@ -21,6 +21,10 @@ function getUserTitle() {
   return getActiveUser()?.title?.trim() || 'Master';
 }
 
+function getUserFullName() {
+  return getActiveUser()?.name?.trim() || 'Richard Belen';
+}
+
 function buildAiDirectives() {
   const title = getUserTitle();
   const alwaysEnglish = getSetting('always_english', 'true') === 'true';
@@ -635,11 +639,12 @@ export async function processCommand(rawText, precomputedAiReply = null) {
   return { reply: fallback, triggeredAgents: [], action: 'chat' };
 }
 
-function ensureRichardSignature(body) {
+function ensureUserSignature(body) {
+  const fullName = getUserFullName();
   const cleaned = String(body || '')
     .replace(/\n*\s*(?:best regards|kind regards|regards|sincerely|cheers),?\s*(?:\n.*)?$/i, '')
     .trim();
-  return `${cleaned}\n\nBest regards,\nRichard Belen`;
+  return `${cleaned}\n\nBest regards,\n${fullName}`;
 }
 
 /**
@@ -650,16 +655,17 @@ export async function prepareEmailDraft(task) {
   const emailMatch = cleanTask.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
   if (!emailMatch) return null;
   const fallbackTo = emailMatch[0];
+  const fullName = getUserFullName();
 
   const apiKey = process.env.GEMINI_API_KEY || getSetting('gemini_api_key', '');
   if (apiKey) {
     for (const model of ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']) {
       try {
-        const prompt = `Extract a ready-to-send email from Richard Belen's request: "${cleanTask}".
+        const prompt = `Extract a ready-to-send email from ${fullName}'s request: "${cleanTask}".
 Always end the email body with:
 Best regards,
-Richard Belen
-Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject","body":"polite concise email body ending with Best regards,\\nRichard Belen"}`;
+${fullName}
+Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject","body":"polite concise email body ending with Best regards,\\n${fullName}"}`;
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
@@ -682,7 +688,7 @@ Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject
                 type: 'send_email',
                 to: String(parsed.to).trim(),
                 subject: String(parsed.subject).trim(),
-                body: ensureRichardSignature(parsed.body)
+                body: ensureUserSignature(parsed.body)
               };
             }
           }
@@ -696,8 +702,8 @@ Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject
   return {
     type: 'send_email',
     to: fallbackTo,
-    subject: 'Message from Richard Belen',
-    body: ensureRichardSignature(
+    subject: `Message from ${fullName}`,
+    body: ensureUserSignature(
       cleanTask.replace(fallbackTo, '').replace(/^(send\s+(an?\s+)?(email|message)\s+to\s*)/i, '').trim() ||
         'Hello, reaching out to connect with you.'
     )

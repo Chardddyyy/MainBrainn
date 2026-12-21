@@ -320,9 +320,11 @@ const server = http.createServer(async (req, res) => {
       const to = String(body.to || '').trim();
       const subject = String(body.subject || '').trim();
       const rawMessage = String(body.body || '').trim();
-      const message = /richard\s+belen/i.test(rawMessage)
+      const fullName = getActiveUser()?.name?.trim() || 'Richard Belen';
+      const hasSig = rawMessage.toLowerCase().includes(fullName.toLowerCase()) && /best regards/i.test(rawMessage);
+      const message = hasSig
         ? rawMessage
-        : `${rawMessage}\n\nBest regards,\nRichard Belen`;
+        : `${rawMessage.replace(/\n*\s*(?:best regards|kind regards|regards|sincerely|cheers),?\s*(?:\n.*)?$/i, '').trim()}\n\nBest regards,\n${fullName}`;
 
       if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(to)) {
         return sendJson(res, 400, { error: 'Please enter a valid recipient email address.' });
