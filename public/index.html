@@ -141,10 +141,12 @@
 
       <div class="settings-tabs" id="settingsTabs" role="tablist">
         <button type="button" class="s-tab active" data-stab="account">Account</button>
-        <button type="button" class="s-tab" data-stab="mcp">Connect Apps (MCP)</button>
+        <button type="button" class="s-tab" data-stab="mcp">Connect Apps</button>
         <button type="button" class="s-tab" data-stab="theme">Theme</button>
         <button type="button" class="s-tab" data-stab="skills">AI Skills</button>
         <button type="button" class="s-tab" data-stab="rules">AI Rules</button>
+        <button type="button" class="s-tab" data-stab="data">Data Control</button>
+        <button type="button" class="s-tab" data-stab="plans">Upgrade Plan</button>
         <span class="s-tab-slider" id="sTabSlider" aria-hidden="true"></span>
       </div>
 
@@ -325,6 +327,39 @@
             <small>Upload SOPs, brand guidelines, or coding rules — Main Brain reads and enforces them automatically.</small>
           </div>
           <div class="docs-list" data-docs-list="rules"></div>
+        </section>
+
+        <!-- Tab 6: Data Control (Saved Voice & Text History + Delete Account) -->
+        <section class="s-pane" data-spane="data" hidden>
+          <p class="s-hint">Control how your voice and text messages are saved to help Main Brain learn and improve over time.</p>
+          <label class="s-toggle-row" style="margin-bottom:12px;">
+            <input type="checkbox" id="improveAiToggle" checked />
+            <div>
+              <strong>Save chat &amp; voice history to improve AI</strong>
+              <small>When enabled, Main Brain remembers your recent requests and phrasing so it becomes more accurate for you.</small>
+            </div>
+          </label>
+
+          <div class="data-head-row">
+            <strong id="memoryCountLabel">Saved History (0)</strong>
+            <button type="button" class="text-btn" id="clearHistoryBtn">Delete All History</button>
+          </div>
+          <div id="memoryList" class="skills-list" style="margin-bottom:16px;"></div>
+
+          <div class="danger-zone-box" id="dangerZoneBox">
+            <strong>Delete Account Permanently</strong>
+            <p>This permanently deletes your local account and switches back to Guest Mode. Type <code>delete account</code> below to confirm.</p>
+            <form id="deleteAccountForm" class="mcp-row-controls">
+              <input type="text" id="deleteConfirmInput" class="mcp-url-input" autocomplete="off" placeholder='Type "delete account" to confirm' />
+              <button type="submit" class="danger-btn">Delete Account</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- Tab 7: Upgrade Plan (Free / Pro / Advanced) -->
+        <section class="s-pane" data-spane="plans" hidden>
+          <p class="s-hint" id="planStatusHint">Choose the plan that fits your workflow.</p>
+          <div class="plans-grid" id="plansGrid"></div>
         </section>
       </div>
     </div>

@@ -40,13 +40,34 @@ import {
   updateActiveUser,
   loginUserAccount,
   logoutActiveUser,
+  deleteActiveUserAccount,
+  updateActiveUserPlan,
+  getMcpConnections,
   updateMcpConnection,
+  getAiSkills,
   addAiSkill,
   toggleAiSkill,
   deleteAiSkill,
+  getKnowledgeDocs,
   addKnowledgeDoc,
-  deleteKnowledgeDoc
+  deleteKnowledgeDoc,
+  addUserMemory,
+  deleteUserMemory,
+  clearAllUserMemories,
+  getTodayMemoryCount
 } from './db.js';
+
+const PLAN_LIMITS = {
+  free: { dailyPrompts: 20, maxMcps: 2, maxSkills: 2, maxDocs: 1 },
+  pro: { dailyPrompts: 500, maxMcps: 5, maxSkills: 15, maxDocs: 10 },
+  advanced: { dailyPrompts: Infinity, maxMcps: Infinity, maxSkills: Infinity, maxDocs: Infinity }
+};
+
+function getCurrentPlanLimits() {
+  const user = getActiveUser();
+  const plan = user?.plan || 'free';
+  return { plan, limits: PLAN_LIMITS[plan] || PLAN_LIMITS.free };
+}
 import { processCommand, pickAgentsForRequest, transcribeAndReplyWithGemini, executeAgentTask, analyzeUploadedDocument } from './brain.js';
 import { synthesizeSpeechStream } from './elevenlabs.js';
 
@@ -193,8 +214,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/command' && method === 'POST') {
+      const { plan, limits } = getCurrentPlanLimits();
+      if (getTodayMemoryCount() >= limits.dailyPrompts) {
+        return sendJson(res, 429, { error: `Daily prompt limit (${limits.dailyPrompts}) reached on ${plan.toUpperCase()} plan. Upgrade your plan in Settings for more.` });
+      }
       const body = await readJsonBody(req);
       const result = await processCommand(body.text);
+      addUserMemory({ source: 'text', user_input: body.text, ai_reply: result.reply });
       return sendJson(res, 200, { ...result, state: getFullState() });
     }
 
@@ -234,6 +260,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const result = await processCommand(transcript, heard?.aiReply || null);
+      addUserMemory({ source: 'voice', user_input: transcript, ai_reply: result.reply });
       return sendJson(res, 200, { woke: true, transcript, ...result, state: getFullState() });
     }
 
@@ -381,6 +408,7 @@ const server = http.createServer(async (req, res) => {
       if (typeof body.continuous_mode === 'boolean') setSetting('continuous_mode', String(body.continuous_mode));
       if (body.theme === 'dark' || body.theme === 'light') setSetting('theme', body.theme);
       if (typeof body.always_english === 'boolean') setSetting('always_english', String(body.always_english));
+      if (typeof body.improve_ai_data === 'boolean') setSetting('improve_ai_data', String(body.improve_ai_data));
       if (typeof body.ai_special_instructions === 'string') {
         setSetting('ai_special_instructions', body.ai_special_instructions.trim().slice(0, 1000));
       }
@@ -453,8 +481,50 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { loggedOut: true, state: getFullState() });
     }
 
-    // --- AI Knowledge Document Upload (PDF / DOC / DOCX / TXT / MD — scoped by category) ---
+    if (pathname === '/api/account' && method === 'DELETE') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const confirmPhrase = String(body.confirm || '').trim().toLowerCase();
+      if (confirmPhrase !== 'delete account') {
+        return sendJson(res, 400, { error: 'Please type "delete account" exactly to confirm deletion.' });
+      }
+      const deleted = deleteActiveUserAccount();
+      if (!deleted) return sendJson(res, 404, { error: 'No active account to delete.' });
+      addLog('Main Brain', 'User account permanently deleted.', 'system');
+      return sendJson(res, 200, { deleted: true, state: getFullState() });
+    }
+
+    if (pathname === '/api/account/plan' && method === 'PATCH') {
+      const body = await readJsonBody(req);
+      const plan = String(body.plan || '').trim().toLowerCase();
+      if (!['free', 'pro', 'advanced'].includes(plan)) {
+        return sendJson(res, 400, { error: 'Invalid plan tier.' });
+      }
+      const updated = updateActiveUserPlan(plan);
+      if (!updated) return sendJson(res, 401, { error: 'Please create an account first before upgrading your plan.' });
+      addLog('Main Brain', `Updated plan to ${plan.toUpperCase()} tier.`, 'system');
+      return sendJson(res, 200, { profile: updated, state: getFullState() });
+    }
+
+    // --- Data Control: Saved Text & Voice History ---
+    if (pathname === '/api/data/history' && method === 'DELETE') {
+      clearAllUserMemories();
+      addLog('Main Brain', 'Cleared all saved chat & voice training history.', 'system');
+      return sendJson(res, 200, { cleared: true, state: getFullState() });
+    }
+
+    const memoryMatch = pathname.match(/^\/api\/data\/history\/(\d+)$/);
+    if (memoryMatch && method === 'DELETE') {
+      const ok = deleteUserMemory(Number(memoryMatch[1]));
+      if (!ok) return sendJson(res, 404, { error: 'Entry not found.' });
+      return sendJson(res, 200, { deleted: true, state: getFullState() });
+    }
+
+    // --- AI Knowledge Document Upload (PDF / DOC / DOCX / TXT / MD — scoped by category & plan limits) ---
     if (pathname === '/api/knowledge/upload' && method === 'POST') {
+      const { plan, limits } = getCurrentPlanLimits();
+      if (getKnowledgeDocs().length >= limits.maxDocs) {
+        return sendJson(res, 403, { error: `Your ${plan.toUpperCase()} plan allows up to ${limits.maxDocs} uploaded file(s). Upgrade your plan in Settings for more.` });
+      }
       const body = await readJsonBody(req);
       const category = body.category === 'rules' ? 'rules' : 'skills';
       const filename = String(body.filename || '').trim().slice(0, 140);
@@ -478,7 +548,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { deleted: true, state: getFullState() });
     }
 
-    // --- Platform MCP Connections (Requires signed-in account; Guests cannot modify MCPs) ---
+    // --- Platform MCP Connections (Requires signed-in account + respects Plan limits) ---
     const mcpMatch = pathname.match(/^\/api\/mcp\/([a-z0-9_-]+)$/i);
     if (mcpMatch && method === 'PATCH') {
       if (!getActiveUser()) {
@@ -490,14 +560,25 @@ const server = http.createServer(async (req, res) => {
       if (mcpUrl && !/^(https?:\/\/|mcp:\/\/)/i.test(mcpUrl)) {
         return sendJson(res, 400, { error: 'MCP endpoint must start with https://, http://, or mcp://' });
       }
+      if (mcpUrl) {
+        const { plan, limits } = getCurrentPlanLimits();
+        const connectedOthers = getMcpConnections().filter((m) => m.status === 'connected' && m.id !== id).length;
+        if (connectedOthers >= limits.maxMcps) {
+          return sendJson(res, 403, { error: `Your ${plan.toUpperCase()} plan allows up to ${limits.maxMcps} connected MCP platforms. Upgrade your plan in Settings to connect more.` });
+        }
+      }
       const updated = updateMcpConnection(id, { mcp_url: mcpUrl, status: body.status });
       if (!updated) return sendJson(res, 404, { error: 'Platform MCP entry not found.' });
       addLog('Main Brain', `Updated ${updated.platform} MCP configuration (${updated.status}).`, 'system');
       return sendJson(res, 200, { mcp: updated, state: getFullState() });
     }
 
-    // --- AI Skills ---
+    // --- AI Skills (respects Plan limits) ---
     if (pathname === '/api/skills' && method === 'POST') {
+      const { plan, limits } = getCurrentPlanLimits();
+      if (getAiSkills().length >= limits.maxSkills) {
+        return sendJson(res, 403, { error: `Your ${plan.toUpperCase()} plan allows up to ${limits.maxSkills} AI skills. Upgrade your plan in Settings for more.` });
+      }
       const body = await readJsonBody(req);
       const name = String(body.name || '').trim().slice(0, 80);
       const description = String(body.description || '').trim().slice(0, 300);

@@ -914,6 +914,75 @@ function renderSettingsModal() {
 
   // 5. Special Instructions
   $('specialInstructionsInput').value = settings.ai_special_instructions || '';
+
+  // 6. Data Control (Saved Chat & Voice History + Delete Account)
+  if ($('improveAiToggle')) $('improveAiToggle').checked = Boolean(settings.improve_ai_data);
+  const mems = appState.memories || [];
+  if ($('memoryCountLabel')) {
+    $('memoryCountLabel').textContent = `Saved Chat & Voice History (${appState.stats?.savedMemories ?? mems.length})`;
+  }
+  if ($('memoryList')) {
+    $('memoryList').innerHTML = mems.length
+      ? mems
+          .slice(0, 15)
+          .map(
+            (m) => `
+          <div class="skill-item">
+            <div class="skill-item-head">
+              <div>
+                <span class="mcp-item-title">${m.source === 'voice' ? '🎙 Voice' : '⌨ Text'} · ${esc(String(m.created_at || '').slice(5, 16))}</span>
+                <p class="skill-desc"><strong>You:</strong> ${esc(m.user_input)}</p>
+              </div>
+              <button type="button" class="text-btn" data-mem-delete="${m.id}">Delete</button>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<p class="empty-note">No saved history yet. Your text &amp; voice messages will appear here.</p>';
+  }
+  if ($('dangerZoneBox')) $('dangerZoneBox').hidden = !profile;
+
+  // 7. Upgrade Plans (Free / Pro / Advanced)
+  const activePlan = profile?.plan || 'free';
+  if ($('planStatusHint')) {
+    $('planStatusHint').textContent = profile
+      ? `Current Plan: ${activePlan.toUpperCase()}${activePlan === 'advanced' ? ' (Unlimited Ultimate Active)' : ''} · Prompts used today: ${appState.stats?.todayPrompts ?? 0}`
+      : 'Sign in or create an account to upgrade your plan. Guest mode uses Free tier limits.';
+  }
+  const PLAN_TIERS = [
+    {
+      id: 'free',
+      name: 'Free',
+      price: '$0',
+      perks: ['20 AI prompts / day', 'Up to 2 MCP platforms', '2 custom AI skills', '1 uploaded PDF/DOC file']
+    },
+    {
+      id: 'pro',
+      name: 'Pro',
+      price: '$19',
+      perks: ['500 AI prompts / day', 'Up to 5 MCP platforms', '15 custom AI skills', '10 PDF/DOC files + priority STT']
+    },
+    {
+      id: 'advanced',
+      name: 'Advanced',
+      price: '$49',
+      perks: ['Unlimited AI prompts', 'Unlimited MCP platforms', 'Unlimited AI skills & files', 'Full AI Office + Continuous Learning']
+    }
+  ];
+  if ($('plansGrid')) {
+    $('plansGrid').innerHTML = PLAN_TIERS.map((p) => {
+      const isCurrent = activePlan === p.id;
+      return `
+        <div class="plan-card${isCurrent ? ' active' : ''}">
+          <div class="plan-name">${p.name}</div>
+          <div class="plan-price">${p.price} <small>/ month</small></div>
+          <ul class="plan-perks">${p.perks.map((x) => `<li>${x}</li>`).join('')}</ul>
+          <button type="button" class="${isCurrent ? 'send-btn' : 'speak-btn'}" data-upgrade-plan="${p.id}" ${isCurrent ? 'disabled' : ''}>
+            ${isCurrent ? 'Current Plan' : `Choose ${p.name}`}
+          </button>
+        </div>`;
+    }).join('');
+  }
 }
 
 function updateSettingsTabSlider() {
@@ -1193,6 +1262,31 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const delMem = e.target.closest('[data-mem-delete]');
+  if (delMem) {
+    try {
+      const res = await api.deleteMemory(Number(delMem.dataset.memDelete));
+      applyState(res.state);
+      showSettingsToast('Removed entry from AI history.');
+    } catch (err) {
+      showSettingsToast(err.message, true);
+    }
+    return;
+  }
+
+  const upgradeBtn = e.target.closest('[data-upgrade-plan]');
+  if (upgradeBtn) {
+    const plan = upgradeBtn.dataset.upgradePlan;
+    try {
+      const res = await api.updatePlan(plan);
+      applyState(res.state);
+      showSettingsToast(`Plan updated to ${plan.toUpperCase()}!`);
+    } catch (err) {
+      showSettingsToast(err.message, true);
+    }
+    return;
+  }
+
   const dropzone = e.target.closest('[data-doc-dropzone]');
   if (dropzone && !e.target.closest('input')) {
     dropzone.querySelector('.doc-file-input')?.click();
@@ -1341,6 +1435,43 @@ $('termsAgreeBtn')?.addEventListener('click', () => {
   if ($('dictAgreeCheck')) $('dictAgreeCheck').checked = true;
   closeTermsModal();
   showSettingsToast('Terms & Conditions and Privacy Policy accepted.');
+});
+
+$('improveAiToggle')?.addEventListener('change', async (e) => {
+  try {
+    const res = await api.updateSettings({ improve_ai_data: e.target.checked });
+    applyState(res.state);
+    showSettingsToast(e.target.checked ? 'AI will learn from your saved history.' : 'Paused saving history for AI training.');
+  } catch (err) {
+    showSettingsToast(err.message, true);
+  }
+});
+
+$('clearHistoryBtn')?.addEventListener('click', async () => {
+  try {
+    const res = await api.clearAllMemories();
+    applyState(res.state);
+    showSettingsToast('Cleared all saved chat & voice history.');
+  } catch (err) {
+    showSettingsToast(err.message, true);
+  }
+});
+
+$('deleteAccountForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const phrase = $('deleteConfirmInput')?.value.trim() || '';
+  if (phrase.toLowerCase() !== 'delete account') {
+    showSettingsToast('Please type "delete account" exactly to confirm.', true);
+    return;
+  }
+  try {
+    const res = await api.deleteAccount(phrase);
+    if ($('deleteConfirmInput')) $('deleteConfirmInput').value = '';
+    applyState(res.state);
+    showSettingsToast('Account permanently deleted. Switched to Guest Mode.');
+  } catch (err) {
+    showSettingsToast(err.message, true);
+  }
 });
 
 $('logoutBtn')?.addEventListener('click', async () => {

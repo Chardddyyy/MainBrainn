@@ -48,6 +48,14 @@ export const api = {
     request('/api/account/login', { method: 'POST', body: JSON.stringify(payload) }),
   logoutAccount: () =>
     request('/api/account/logout', { method: 'POST' }),
+  deleteAccount: (confirm) =>
+    request('/api/account', { method: 'DELETE', body: JSON.stringify({ confirm }) }),
+  updatePlan: (plan) =>
+    request('/api/account/plan', { method: 'PATCH', body: JSON.stringify({ plan }) }),
+  deleteMemory: (id) =>
+    request(`/api/data/history/${id}`, { method: 'DELETE' }),
+  clearAllMemories: () =>
+    request('/api/data/history', { method: 'DELETE' }),
   updateMcp: (id, patch) =>
     request(`/api/mcp/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   addSkill: ({ name, description }) =>

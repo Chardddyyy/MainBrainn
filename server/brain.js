@@ -13,16 +13,19 @@ import {
   getSetting,
   getActiveUser,
   getAiSkills,
-  getKnowledgeDocs
+  getKnowledgeDocs,
+  getUserMemories
 } from './db.js';
 
 function buildAiDirectives() {
   const profile = getActiveUser();
   const title = profile?.title || 'Master';
   const alwaysEnglish = getSetting('always_english', 'true') === 'true';
+  const improveAi = getSetting('improve_ai_data', 'true') === 'true';
   const customRules = String(getSetting('ai_special_instructions', '') || '').trim();
   const activeSkills = getAiSkills().filter((s) => s.is_enabled);
   const docs = getKnowledgeDocs().slice(0, 6);
+  const recentMemories = improveAi ? getUserMemories(6) : [];
 
   const parts = [`Always address the user respectfully as "${title}".`];
   if (alwaysEnglish) {
@@ -33,6 +36,13 @@ function buildAiDirectives() {
   }
   if (docs.length) {
     parts.push(`Uploaded knowledge documents to apply everywhere: ${docs.map((d) => `[${d.filename}: ${d.summary}]`).join(' ')}`);
+  }
+  if (recentMemories.length) {
+    parts.push(
+      `Recent learned context from user history (use this to understand their preferences and improve accuracy): ${recentMemories
+        .map((m) => `User(${m.source}): "${m.user_input.slice(0, 80)}"`)
+        .join(' | ')}`
+    );
   }
   if (customRules) {
     parts.push(`Special instructions: ${customRules}`);

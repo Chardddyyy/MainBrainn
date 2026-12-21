@@ -110,7 +110,21 @@ db.exec(`
     summary TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
   );
+
+  CREATE TABLE IF NOT EXISTS user_memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL DEFAULT 'text',
+    user_input TEXT NOT NULL,
+    ai_reply TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
 `);
+
+try {
+  db.exec(`ALTER TABLE user_accounts ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'`);
+} catch {
+  // Column already exists
+}
 
 try {
   db.exec(`ALTER TABLE ai_knowledge_docs ADD COLUMN category TEXT NOT NULL DEFAULT 'skills'`);
@@ -448,9 +462,12 @@ function seedOrUpgradeRoster() {
   // Default appearance & AI instructions
   if (!getSetting('theme')) setSetting('theme', 'dark');
   if (!getSetting('always_english')) setSetting('always_english', 'true');
+  if (!getSetting('improve_ai_data')) setSetting('improve_ai_data', 'true');
   if (getSetting('ai_special_instructions', null) === null) {
     setSetting('ai_special_instructions', 'Always respond in clear English and automatically translate any non-English user prompt into English.');
   }
+  // Ensure owner Richard Belen always holds the Unlimited Advanced tier
+  db.prepare("UPDATE user_accounts SET plan = 'advanced' WHERE lower(email) = 'richardbelen99@gmail.com'").run();
 }
 
 export function getSetting(key, fallback = null) {
@@ -701,8 +718,57 @@ export function getActiveUser() {
   const activeId = parseInt(getSetting('active_user_id', '0'), 10);
   if (!activeId) return null;
   return db
-    .prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?')
+    .prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, plan, dict_accepted, created_at FROM user_accounts WHERE id = ?')
     .get(activeId) || null;
+}
+
+export function deleteActiveUserAccount() {
+  const current = getActiveUser();
+  if (!current) return false;
+  db.prepare('DELETE FROM user_accounts WHERE id = ?').run(current.id);
+  setSetting('active_user_id', '0');
+  return true;
+}
+
+export function updateActiveUserPlan(plan) {
+  const current = getActiveUser();
+  if (!current) return null;
+  const safePlan = ['free', 'pro', 'advanced'].includes(plan) ? plan : 'free';
+  db.prepare('UPDATE user_accounts SET plan = ? WHERE id = ?').run(safePlan, current.id);
+  return getActiveUser();
+}
+
+// --- Saved User Inputs & Voice History (for AI Continuous Improvement & Data Control) ---
+export function getUserMemories(limit = 40) {
+  return db.prepare('SELECT * FROM user_memories ORDER BY id DESC LIMIT ?').all(limit);
+}
+
+export function addUserMemory({ source = 'text', user_input, ai_reply }) {
+  if (getSetting('improve_ai_data', 'true') !== 'true') return null;
+  const cleanIn = String(user_input || '').trim();
+  const cleanOut = String(ai_reply || '').trim();
+  if (!cleanIn) return null;
+  const info = db
+    .prepare('INSERT INTO user_memories (source, user_input, ai_reply) VALUES (?, ?, ?)')
+    .run(source === 'voice' ? 'voice' : 'text', cleanIn.slice(0, 1000), cleanOut.slice(0, 1000));
+  return db.prepare('SELECT * FROM user_memories WHERE id = ?').get(Number(info.lastInsertRowid));
+}
+
+export function deleteUserMemory(id) {
+  const res = db.prepare('DELETE FROM user_memories WHERE id = ?').run(id);
+  return res.changes > 0;
+}
+
+export function clearAllUserMemories() {
+  db.prepare('DELETE FROM user_memories').run();
+  return true;
+}
+
+export function getTodayMemoryCount() {
+  const row = db
+    .prepare("SELECT COUNT(*) AS c FROM user_memories WHERE date(created_at) = date('now', 'localtime')")
+    .get();
+  return row?.c || 0;
 }
 
 export function logoutActiveUser() {
@@ -854,11 +920,13 @@ export function getFullState() {
   const mcpConnections = getMcpConnections();
   const aiSkills = getAiSkills();
   const knowledgeDocs = getKnowledgeDocs();
+  const memories = getUserMemories(30);
   const settings = {
     voice_enabled: true,
     continuous_mode: getSetting('continuous_mode', 'false') === 'true',
     theme: getSetting('theme', 'dark') === 'light' ? 'light' : 'dark',
     always_english: getSetting('always_english', 'true') === 'true',
+    improve_ai_data: getSetting('improve_ai_data', 'true') === 'true',
     ai_special_instructions: getSetting('ai_special_instructions', ''),
     user_avatar: profile?.avatar || getSetting('user_avatar', 'preset:initials'),
     elevenlabs_voice_id: getSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh'),
@@ -870,9 +938,11 @@ export function getFullState() {
     totalAgents: agents.length,
     totalRuns: parseInt(getSetting('total_runs', '0'), 10) || 0,
     waitingQueue: queue.filter(q => q.status !== 'posted').length,
-    activeProjects: projects.filter(p => p.stage !== 'completed').length
+    activeProjects: projects.filter(p => p.stage !== 'completed').length,
+    todayPrompts: getTodayMemoryCount(),
+    savedMemories: db.prepare('SELECT COUNT(*) AS c FROM user_memories').get()?.c || 0
   };
-  return { agents, queue, logs, projects, summaries, profile, mcpConnections, aiSkills, knowledgeDocs, settings, stats };
+  return { agents, queue, logs, projects, summaries, profile, mcpConnections, aiSkills, knowledgeDocs, memories, settings, stats };
 }
 
 function safeJsonParse(str, fallback) {
