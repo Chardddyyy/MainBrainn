@@ -818,6 +818,7 @@ function renderSettingsModal() {
     if ($('accConfirmPassword')) $('accConfirmPassword').required = false;
     if ($('dictConsentWrap')) $('dictConsentWrap').hidden = true;
     if ($('dictAgreeCheck')) $('dictAgreeCheck').required = false;
+    if ($('signupPlanWrap')) $('signupPlanWrap').hidden = true;
     $('accSubmitBtn').textContent = 'Save Profile';
     if ($('logoutBtn')) $('logoutBtn').hidden = false;
   } else {
@@ -827,6 +828,7 @@ function renderSettingsModal() {
     if ($('accConfirmPassword')) $('accConfirmPassword').required = true;
     if ($('dictConsentWrap')) $('dictConsentWrap').hidden = false;
     if ($('dictAgreeCheck')) $('dictAgreeCheck').required = true;
+    if ($('signupPlanWrap')) $('signupPlanWrap').hidden = false;
     $('accSubmitBtn').textContent = 'Create Account';
     if ($('logoutBtn')) $('logoutBtn').hidden = true;
   }
@@ -916,7 +918,6 @@ function renderSettingsModal() {
   $('specialInstructionsInput').value = settings.ai_special_instructions || '';
 
   // 6. Data Control (Saved Chat & Voice History + Delete Account)
-  if ($('improveAiToggle')) $('improveAiToggle').checked = Boolean(settings.improve_ai_data);
   const mems = appState.memories || [];
   if ($('memoryCountLabel')) {
     $('memoryCountLabel').textContent = `Saved Chat & Voice History (${appState.stats?.savedMemories ?? mems.length})`;
@@ -942,31 +943,46 @@ function renderSettingsModal() {
   }
   if ($('dangerZoneBox')) $('dangerZoneBox').hidden = !profile;
 
-  // 7. Upgrade Plans (Free / Pro / Advanced)
+  // 7. Upgrade Plans (Free / Pro / Advanced + GCash Coming Soon)
   const activePlan = profile?.plan || 'free';
   if ($('planStatusHint')) {
     $('planStatusHint').textContent = profile
-      ? `Current Plan: ${activePlan.toUpperCase()}${activePlan === 'advanced' ? ' (Unlimited Ultimate Active)' : ''} · Prompts used today: ${appState.stats?.todayPrompts ?? 0}`
-      : 'Sign in or create an account to upgrade your plan. Guest mode uses Free tier limits.';
+      ? `Current Plan: ${activePlan.toUpperCase()}${activePlan === 'advanced' ? ' — Unlimited Ultimate Active' : ''} · Prompts used today: ${appState.stats?.todayPrompts ?? 0}`
+      : 'Sign in or create an account to choose your plan. Guest mode uses Free tier limits.';
   }
   const PLAN_TIERS = [
     {
       id: 'free',
       name: 'Free',
-      price: '$0',
-      perks: ['20 AI prompts / day', 'Up to 2 MCP platforms', '2 custom AI skills', '1 uploaded PDF/DOC file']
+      price: '₱0',
+      perks: [
+        '30 AI voice & text prompts / day',
+        'Up to 3 MCP platforms',
+        '3 custom AI skills & 2 PDF/DOC files',
+        'Full Office view & Room Zoom'
+      ]
     },
     {
       id: 'pro',
       name: 'Pro',
-      price: '$19',
-      perks: ['500 AI prompts / day', 'Up to 5 MCP platforms', '15 custom AI skills', '10 PDF/DOC files + priority STT']
+      price: '₱499',
+      perks: [
+        '1,000 AI voice & text prompts / day',
+        'Up to 6 MCP platforms',
+        '25 AI skills & 15 PDF/DOC files',
+        'Priority voice + Gmail & Messenger automation'
+      ]
     },
     {
       id: 'advanced',
       name: 'Advanced',
-      price: '$49',
-      perks: ['Unlimited AI prompts', 'Unlimited MCP platforms', 'Unlimited AI skills & files', 'Full AI Office + Continuous Learning']
+      price: '₱1,299',
+      perks: [
+        'Unlimited AI voice & text prompts',
+        'Unlimited MCP platforms & all 10 agents',
+        'Unlimited AI skills & PDF/DOC files',
+        'Continuous AI learning + 24/7 priority sync'
+      ]
     }
   ];
   if ($('plansGrid')) {
@@ -978,7 +994,7 @@ function renderSettingsModal() {
           <div class="plan-price">${p.price} <small>/ month</small></div>
           <ul class="plan-perks">${p.perks.map((x) => `<li>${x}</li>`).join('')}</ul>
           <button type="button" class="${isCurrent ? 'send-btn' : 'speak-btn'}" data-upgrade-plan="${p.id}" ${isCurrent ? 'disabled' : ''}>
-            ${isCurrent ? 'Current Plan' : `Choose ${p.name}`}
+            ${isCurrent ? 'Current Plan' : (p.id === 'free' ? 'Switch to Free' : `Upgrade (${p.name})`)}
           </button>
         </div>`;
     }).join('');
@@ -1437,16 +1453,6 @@ $('termsAgreeBtn')?.addEventListener('click', () => {
   showSettingsToast('Terms & Conditions and Privacy Policy accepted.');
 });
 
-$('improveAiToggle')?.addEventListener('change', async (e) => {
-  try {
-    const res = await api.updateSettings({ improve_ai_data: e.target.checked });
-    applyState(res.state);
-    showSettingsToast(e.target.checked ? 'AI will learn from your saved history.' : 'Paused saving history for AI training.');
-  } catch (err) {
-    showSettingsToast(err.message, true);
-  }
-});
-
 $('clearHistoryBtn')?.addEventListener('click', async () => {
   try {
     const res = await api.clearAllMemories();
@@ -1498,6 +1504,7 @@ $('accountForm')?.addEventListener('submit', async (e) => {
       return;
     }
   }
+  const chosenPlan = document.querySelector('input[name="signupPlan"]:checked')?.value || 'free';
   const payload = {
     name: $('accName').value.trim(),
     username: $('accUsername')?.value.trim() || '',
@@ -1506,6 +1513,7 @@ $('accountForm')?.addEventListener('submit', async (e) => {
     birthday: $('accBirthday')?.value.trim() || '',
     location: $('accLocation')?.value.trim() || '',
     title: $('accTitle').value.trim() || 'Master',
+    plan: chosenPlan,
     password,
     dict_accepted: Boolean($('dictAgreeCheck')?.checked)
   };

@@ -245,6 +245,36 @@
               </label>
             </div>
 
+            <div class="signup-plan-block" id="signupPlanWrap">
+              <div class="avatar-picker-head">
+                <span>Choose Your Starting Plan</span>
+                <span class="gcash-pill">GCash Payment · Coming Soon</span>
+              </div>
+              <div class="signup-plan-options">
+                <label class="signup-plan-opt">
+                  <input type="radio" name="signupPlan" value="free" checked />
+                  <div>
+                    <strong>Free</strong>
+                    <small>₱0/mo · 30 prompts/day, 3 MCPs</small>
+                  </div>
+                </label>
+                <label class="signup-plan-opt">
+                  <input type="radio" name="signupPlan" value="pro" />
+                  <div>
+                    <strong>Pro</strong>
+                    <small>₱499/mo · 1,000 prompts, 6 MCPs</small>
+                  </div>
+                </label>
+                <label class="signup-plan-opt">
+                  <input type="radio" name="signupPlan" value="advanced" />
+                  <div>
+                    <strong>Advanced</strong>
+                    <small>₱1,299/mo · Unlimited all</small>
+                  </div>
+                </label>
+              </div>
+            </div>
+
             <label class="dict-consent-row" id="dictConsentWrap">
               <input type="checkbox" id="dictAgreeCheck" required />
               <span>
@@ -331,14 +361,7 @@
 
         <!-- Tab 6: Data Control (Saved Voice & Text History + Delete Account) -->
         <section class="s-pane" data-spane="data" hidden>
-          <p class="s-hint">Control how your voice and text messages are saved to help Main Brain learn and improve over time.</p>
-          <label class="s-toggle-row" style="margin-bottom:12px;">
-            <input type="checkbox" id="improveAiToggle" checked />
-            <div>
-              <strong>Save chat &amp; voice history to improve AI</strong>
-              <small>When enabled, Main Brain remembers your recent requests and phrasing so it becomes more accurate for you.</small>
-            </div>
-          </label>
+          <p class="s-hint">Your voice and text messages are automatically saved locally so Main Brain learns and improves over time. You can delete any item or clear your entire history below.</p>
 
           <div class="data-head-row">
             <strong id="memoryCountLabel">Saved History (0)</strong>
@@ -356,9 +379,16 @@
           </div>
         </section>
 
-        <!-- Tab 7: Upgrade Plan (Free / Pro / Advanced) -->
+        <!-- Tab 7: Upgrade Plan (Free / Pro / Advanced + GCash Coming Soon) -->
         <section class="s-pane" data-spane="plans" hidden>
           <p class="s-hint" id="planStatusHint">Choose the plan that fits your workflow.</p>
+          <div class="gcash-banner">
+            <span class="gcash-logo">G</span>
+            <div>
+              <strong>GCash Payment — Coming Soon</strong>
+              <small>Online checkout via GCash will open soon. You can preview and switch plans below anytime.</small>
+            </div>
+          </div>
           <div class="plans-grid" id="plansGrid"></div>
         </section>
       </div>

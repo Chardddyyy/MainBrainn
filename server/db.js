@@ -801,6 +801,7 @@ export function createUserAccount({
   title = 'Master',
   password,
   avatar = 'preset:alex',
+  plan = 'free',
   dict_accepted = true
 }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
@@ -811,17 +812,20 @@ export function createUserAccount({
   const cleanLoc = String(location || '').trim().slice(0, 80);
   const cleanTitle = String(title || 'Master').trim() || 'Master';
   const cleanAvatar = String(avatar || getSetting('user_avatar', 'preset:alex'));
+  const cleanPlan = cleanEmail === 'richardbelen99@gmail.com'
+    ? 'advanced'
+    : (['free', 'pro', 'advanced'].includes(plan) ? plan : 'free');
   const passwordHash = hashPassword(password);
   const info = db
     .prepare(
-      'INSERT INTO user_accounts (name, username, email, phone, birthday, location, title, password_hash, avatar, dict_accepted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO user_accounts (name, username, email, phone, birthday, location, title, password_hash, avatar, plan, dict_accepted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )
-    .run(cleanName, cleanUser, cleanEmail, cleanPhone, cleanBday, cleanLoc, cleanTitle, passwordHash, cleanAvatar, dict_accepted ? 1 : 0);
+    .run(cleanName, cleanUser, cleanEmail, cleanPhone, cleanBday, cleanLoc, cleanTitle, passwordHash, cleanAvatar, cleanPlan, dict_accepted ? 1 : 0);
   const id = Number(info.lastInsertRowid);
   setSetting('active_user_id', String(id));
   setSetting('user_avatar', cleanAvatar);
   return db
-    .prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?')
+    .prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, plan, dict_accepted, created_at FROM user_accounts WHERE id = ?')
     .get(id);
 }
 

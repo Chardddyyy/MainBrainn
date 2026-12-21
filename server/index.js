@@ -58,8 +58,8 @@ import {
 } from './db.js';
 
 const PLAN_LIMITS = {
-  free: { dailyPrompts: 20, maxMcps: 2, maxSkills: 2, maxDocs: 1 },
-  pro: { dailyPrompts: 500, maxMcps: 5, maxSkills: 15, maxDocs: 10 },
+  free: { dailyPrompts: 30, maxMcps: 3, maxSkills: 3, maxDocs: 2 },
+  pro: { dailyPrompts: 1000, maxMcps: 6, maxSkills: 25, maxDocs: 15 },
   advanced: { dailyPrompts: Infinity, maxMcps: Infinity, maxSkills: Infinity, maxDocs: Infinity }
 };
 
@@ -428,6 +428,9 @@ const server = http.createServer(async (req, res) => {
       const birthday = String(body.birthday || '').trim();
       const location = String(body.location || '').trim();
       const title = String(body.title || 'Master').trim() || 'Master';
+      const plan = ['free', 'pro', 'advanced'].includes(String(body.plan || '').toLowerCase())
+        ? String(body.plan).toLowerCase()
+        : 'free';
       const password = String(body.password || '');
       const dictAccepted = Boolean(body.dict_accepted);
       if (!name || !username || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email)) {
@@ -440,7 +443,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'Please read and agree to the Terms & Conditions and Privacy Policy.' });
       }
       try {
-        const profile = createUserAccount({ name, username, email, phone, birthday, location, title, password, dict_accepted: true });
+        const profile = createUserAccount({ name, username, email, phone, birthday, location, title, plan, password, dict_accepted: true });
         addLog('Main Brain', `Created account for ${profile.name} (${profile.email}).`, 'system');
         return sendJson(res, 201, { profile, state: getFullState() });
       } catch (err) {
