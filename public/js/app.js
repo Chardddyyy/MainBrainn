@@ -586,66 +586,89 @@ function showSettingsToast(msg, isError = false) {
 }
 
 const AVATAR_PRESETS = [
-  { id: 'preset:initials', label: 'Initials', glyph: null, bg: 'linear-gradient(135deg,#2563eb,#8b5cf6,#ec4899)' },
-  { id: 'preset:astro', label: 'Astro Bot', glyph: '🤖', bg: 'linear-gradient(135deg,#0ea5e9,#6366f1)' },
-  { id: 'preset:orb', label: 'Cyber Orb', glyph: '✦', bg: 'linear-gradient(135deg,#7c3aed,#ec4899)' },
-  { id: 'preset:dev', label: 'Code Dev', glyph: '⚡', bg: 'linear-gradient(135deg,#10b981,#0284c7)' },
-  { id: 'preset:boss', label: 'Executive', glyph: '♛', bg: 'linear-gradient(135deg,#f59e0b,#ef4444)' },
-  { id: 'preset:star', label: 'Nova', glyph: '★', bg: 'linear-gradient(135deg,#ec4899,#f97316)' }
+  { id: 'preset:alex', label: 'Alex', bg: '#1d4ed8,#7c3aed', skin: '#f3c6a5', hair: '#1e1b24', shirt: '#0f172a', style: 'short', glasses: true },
+  { id: 'preset:maya', label: 'Maya', bg: '#db2777,#7c3aed', skin: '#f1c29b', hair: '#3b1f1a', shirt: '#312e81', style: 'long', glasses: false },
+  { id: 'preset:kai',  label: 'Kai',  bg: '#0284c7,#10b981', skin: '#d9a17c', hair: '#18181b', shirt: '#134e4a', style: 'spiky', glasses: false },
+  { id: 'preset:luna', label: 'Luna', bg: '#7c3aed,#ec4899', skin: '#f7d5bc', hair: '#4c1d95', shirt: '#1e1b4b', style: 'bob', glasses: true },
+  { id: 'preset:leo',  label: 'Leo',  bg: '#ea580c,#eab308', skin: '#e8b896', hair: '#52321e', shirt: '#27272a', style: 'curly', glasses: false },
+  { id: 'preset:sora', label: 'Sora', bg: '#2563eb,#06b6d4', skin: '#f4ccb0', hair: '#0f172a', shirt: '#1e293b', style: 'bun', glasses: false }
 ];
 
-function getInitials(name) {
-  if (!name) return '';
-  const parts = String(name).trim().split(/\s+/);
-  return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase();
+function buildAnimatedPersonSvg(p) {
+  const [c1, c2] = p.bg.split(',');
+  const gradId = `g_${p.id.replace(/[^a-z0-9]/gi, '')}`;
+  const hairBack =
+    p.style === 'long'
+      ? `<path d="M16 28 C16 14 48 14 48 28 L50 52 L14 52 Z" fill="${p.hair}"/>`
+      : p.style === 'bob'
+        ? `<path d="M16 28 C16 14 48 14 48 28 L47 43 L17 43 Z" fill="${p.hair}"/>`
+        : p.style === 'bun'
+          ? `<circle cx="32" cy="13" r="7" fill="${p.hair}"/><path d="M18 28 C18 16 46 16 46 28 Z" fill="${p.hair}"/>`
+          : '';
+  const hairFront =
+    p.style === 'spiky'
+      ? `<path d="M18 28 C18 16 25 13 30 16 L33 12 L37 16 C43 14 46 19 46 28 C42 22 22 22 18 28 Z" fill="${p.hair}"/>`
+      : p.style === 'curly'
+        ? `<circle cx="22" cy="21" r="6" fill="${p.hair}"/><circle cx="32" cy="18" r="6.5" fill="${p.hair}"/><circle cx="42" cy="21" r="6" fill="${p.hair}"/>`
+        : `<path d="M18 28 C18 16 46 16 46 28 C41 22 24 22 18 28 Z" fill="${p.hair}"/>`;
+  const glasses = p.glasses
+    ? `<rect x="22" y="28" width="8" height="5.5" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.4"/><rect x="34" y="28" width="8" height="5.5" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.4"/><line x1="30" y1="30.5" x2="34" y2="30.5" stroke="#e2e8f0" stroke-width="1.4"/>`
+    : '';
+  return `<svg class="avatar-person-svg" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs><linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#${gradId})"/>
+    ${hairBack}
+    <path d="M14 64 C16 49 48 49 50 64 Z" fill="${p.shirt}"/>
+    <rect x="28" y="42" width="8" height="9" rx="3" fill="${p.skin}"/>
+    <g class="av-head">
+      <circle cx="32" cy="31" r="13.5" fill="${p.skin}"/>
+      ${hairFront}
+      <g class="av-eyes">
+        <circle cx="26.5" cy="31" r="1.8" fill="#111827"/>
+        <circle cx="37.5" cy="31" r="1.8" fill="#111827"/>
+      </g>
+      ${glasses}
+      <path d="M28.5 36.8 Q32 39.6 35.5 36.8" fill="none" stroke="#9a5b3c" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+  </svg>`;
 }
 
-function renderAvatarInto(el, avatarVal, name = '') {
+function renderAvatarInto(el, avatarVal) {
   if (!el) return;
-  const val = String(avatarVal || 'preset:initials');
+  const val = String(avatarVal || 'preset:alex');
   if (val.startsWith('data:image/')) {
     el.style.background = 'transparent';
     el.innerHTML = `<img src="${val}" alt="Avatar" />`;
     return;
   }
   const preset = AVATAR_PRESETS.find((p) => p.id === val) || AVATAR_PRESETS[0];
-  el.style.background = preset.bg;
-  if (preset.glyph) {
-    el.textContent = preset.glyph;
-  } else {
-    const initials = getInitials(name);
-    if (initials) {
-      el.textContent = initials;
-    } else {
-      el.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
-    }
-  }
+  el.style.background = 'transparent';
+  el.innerHTML = buildAnimatedPersonSvg(preset);
 }
 
 function renderSettingsModal() {
   if (!appState) return;
   const { profile, mcpConnections = [], aiSkills = [], knowledgeDocs = [], settings = {} } = appState;
-  const activeAvatar = profile?.avatar || settings.user_avatar || 'preset:initials';
+  const activeAvatar = profile?.avatar || settings.user_avatar || 'preset:alex';
 
-  // 1. Account / Profile + Custom Avatar Picker
-  renderAvatarInto($('accountAvatarPreview'), activeAvatar, profile?.name);
+  // 1. Account / Profile + 6 Animated People Avatar Picker (1 row on desktop)
+  renderAvatarInto($('accountAvatarPreview'), activeAvatar);
   if ($('accountPreviewName')) {
     $('accountPreviewName').textContent = profile ? `${profile.name} (${profile.title})` : 'Guest Account';
   }
   if ($('avatarPresets')) {
     $('avatarPresets').innerHTML = AVATAR_PRESETS.map((p) => {
-      const labelGlyph = p.glyph || getInitials(profile?.name) || 'U';
-      const active = activeAvatar === p.id;
+      const active = activeAvatar === p.id || (activeAvatar === 'preset:initials' && p.id === 'preset:alex');
       return `
         <button type="button" class="avatar-preset-btn${active ? ' active' : ''}" data-avatar-pick="${esc(p.id)}">
-          <span class="avatar-circle avatar-mini" style="background:${p.bg}">${esc(labelGlyph)}</span>
+          <span class="avatar-circle avatar-mini">${buildAnimatedPersonSvg(p)}</span>
           <span>${esc(p.label)}</span>
         </button>`;
     }).join('');
   }
 
   if (profile) {
-    $('accountStatusBanner').textContent = `${profile.email} · Your profile and platform MCPs are linked.`;
+    $('accountStatusBanner').textContent = `${profile.email} · Signed in with full access to MCP platforms.`;
     $('accName').value = profile.name || '';
     $('accEmail').value = profile.email || '';
     $('accTitle').value = profile.title || 'Master';
@@ -653,38 +676,45 @@ function renderSettingsModal() {
     $('accPassword').required = false;
     $('accSubmitBtn').textContent = 'Save Profile';
   } else {
-    $('accountStatusBanner').textContent = 'Create your local account first so your profile and platform MCPs are saved securely.';
+    $('accountStatusBanner').textContent = 'Guest mode can use AI, Office, Skills & Instructions. Sign in below to unlock MCP Platforms.';
     $('accPasswordWrap').hidden = false;
     $('accPassword').required = true;
     $('accSubmitBtn').textContent = 'Create Account';
   }
 
-  // 2. MCP Platforms
-  $('mcpAccountHint').innerHTML = profile
-    ? 'Click <strong>Open Platform ↗</strong> to go directly to a connected app, or update any MCP endpoint below.'
-    : 'Tip: Create your account in the <strong>Account</strong> tab first, then connect or customize your platform MCPs below.';
-
-  $('mcpList').innerHTML = mcpConnections
-    .map((m) => {
-      const isConn = m.status === 'connected';
-      const safeLaunch = /^https?:\/\//i.test(m.launch_url || '') ? m.launch_url : '';
-      return `
-        <div class="mcp-item">
-          <div class="mcp-item-head">
-            <span class="mcp-item-title">${esc(m.platform)}</span>
-            <div style="display:flex;align-items:center;gap:10px">
-              ${safeLaunch ? `<a class="mcp-open-link" href="${esc(safeLaunch)}" target="_blank" rel="noopener noreferrer">Open Platform ↗</a>` : ''}
-              <span class="summary-status${isConn ? ' connected' : ''}">${isConn ? 'Connected' : 'Not Connected'}</span>
+  // 2. MCP Platforms — locked for Guest accounts until they sign in!
+  if (!profile) {
+    $('mcpAccountHint').textContent = '';
+    $('mcpList').innerHTML = `
+      <div class="mcp-guest-lock">
+        <h3>Sign In Required for MCP Platforms</h3>
+        <p>As a Guest, you can freely use the AI, Office Team, Theme, AI Skills, and Instructions. To connect Gmail, Google Calendar, Facebook, Messenger, TikTok, or Discord MCPs and access your personal platform data, please create an account or sign in first.</p>
+        <button type="button" class="speak-btn" data-go-account-tab="1">Go to Account &amp; Sign In</button>
+      </div>`;
+  } else {
+    $('mcpAccountHint').innerHTML = 'Click <strong>Open Platform ↗</strong> to go directly to a connected app, or update any MCP endpoint below.';
+    $('mcpList').innerHTML = mcpConnections
+      .map((m) => {
+        const isConn = m.status === 'connected';
+        const safeLaunch = /^https?:\/\//i.test(m.launch_url || '') ? m.launch_url : '';
+        return `
+          <div class="mcp-item">
+            <div class="mcp-item-head">
+              <span class="mcp-item-title">${esc(m.platform)}</span>
+              <div style="display:flex;align-items:center;gap:10px">
+                ${safeLaunch ? `<a class="mcp-open-link" href="${esc(safeLaunch)}" target="_blank" rel="noopener noreferrer">Open Platform ↗</a>` : ''}
+                <span class="summary-status${isConn ? ' connected' : ''}">${isConn ? 'Connected' : 'Not Connected'}</span>
+              </div>
             </div>
-          </div>
-          <p class="mcp-guide">${esc(m.guide)}</p>
-          <form class="mcp-row-controls" data-mcp-form="${esc(m.id)}">
-            <input type="text" class="mcp-url-input" name="mcp_url" value="${esc(m.mcp_url || '')}" placeholder="https://... or mcp://..." />
-            <button type="submit" class="send-btn">Save</button>
-          </form>
-        </div>`;
-    })
-    .join('');
+            <p class="mcp-guide">${esc(m.guide)}</p>
+            <form class="mcp-row-controls" data-mcp-form="${esc(m.id)}">
+              <input type="text" class="mcp-url-input" name="mcp_url" value="${esc(m.mcp_url || '')}" placeholder="https://... or mcp://..." />
+              <button type="submit" class="send-btn">Save</button>
+            </form>
+          </div>`;
+      })
+      .join('');
+  }
 
   // 3. Theme
   applyTheme(settings.theme || 'dark');
@@ -929,6 +959,11 @@ document.addEventListener('click', async (e) => {
   const stab = e.target.closest('.s-tab[data-stab]');
   if (stab) {
     switchSettingsTab(stab.dataset.stab);
+    return;
+  }
+
+  if (e.target.closest('[data-go-account-tab]')) {
+    switchSettingsTab('account');
     return;
   }
 

@@ -35,6 +35,7 @@ import {
   deleteProject,
   getProject,
   upsertSummary,
+  getActiveUser,
   createUserAccount,
   updateActiveUser,
   updateMcpConnection,
@@ -443,9 +444,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { deleted: true, state: getFullState() });
     }
 
-    // --- Platform MCP Connections ---
+    // --- Platform MCP Connections (Requires signed-in account; Guests cannot modify MCPs) ---
     const mcpMatch = pathname.match(/^\/api\/mcp\/([a-z0-9_-]+)$/i);
     if (mcpMatch && method === 'PATCH') {
+      if (!getActiveUser()) {
+        return sendJson(res, 401, { error: 'Please sign in or create an account before configuring MCP platforms.' });
+      }
       const id = mcpMatch[1];
       const body = await readJsonBody(req);
       const mcpUrl = body.mcp_url !== undefined ? String(body.mcp_url).trim() : undefined;

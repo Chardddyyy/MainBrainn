@@ -1201,33 +1201,36 @@ button {
 
 .settings-tabs {
   display: flex;
-  gap: 6px;
-  padding: 10px 22px;
+  gap: 20px;
+  padding: 0 22px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
 }
 
 .s-tab {
-  border: 1px solid transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--ink-muted);
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 12.5px;
+  padding: 12px 2px;
+  border-radius: 0;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  transition: none;
+  box-shadow: none;
+  outline: none;
 }
 
 .s-tab:hover {
   color: var(--ink);
-  background: var(--surface);
+  background: transparent;
 }
 
 .s-tab.active {
   color: var(--ink);
-  background: var(--surface-hover);
-  border-color: var(--line-strong);
+  background: transparent;
+  border-bottom-color: var(--violet);
 }
 
 .settings-toast {
@@ -1529,22 +1532,24 @@ button {
 }
 
 .avatar-presets {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
 }
 
 .avatar-preset-btn {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px 5px 6px;
-  border-radius: 999px;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 4px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  font-size: 12px;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .avatar-preset-btn.active,
@@ -1554,9 +1559,61 @@ button {
 }
 
 .avatar-mini {
-  width: 24px;
-  height: 24px;
-  font-size: 11px;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+}
+
+.avatar-person-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.avatar-person-svg .av-head {
+  transform-origin: 32px 32px;
+  animation: avatarBob 3.2s ease-in-out infinite;
+}
+
+.avatar-person-svg .av-eyes {
+  transform-origin: 32px 31px;
+  animation: avatarBlink 4.6s ease-in-out infinite;
+}
+
+@keyframes avatarBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.8px); }
+}
+
+@keyframes avatarBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.15); }
+}
+
+.mcp-guest-lock {
+  padding: 22px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.mcp-guest-lock h3 {
+  margin: 0;
+  font-size: 15.5px;
+  color: var(--ink);
+}
+
+.mcp-guest-lock p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+  max-width: 420px;
+  line-height: 1.5;
 }
 
 .social-auth-row {
@@ -1658,6 +1715,9 @@ button {
 }
 
 @media (max-width: 760px) {
+  .avatar-presets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .social-auth-row {
     grid-template-columns: 1fr;
   }
