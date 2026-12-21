@@ -508,6 +508,7 @@ async function syncGmailInbox() {
       const rawFrom = getH('From') || 'Unknown Sender';
       const who = rawFrom
         .replace(/<[^>]+>/g, '')
+        .trim()
         .replace(/^"|"$/g, '')
         .trim() || rawFrom;
       const subject = cleanEmailText(getH('Subject') || '(No subject)');
