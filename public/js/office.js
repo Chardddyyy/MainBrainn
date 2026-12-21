@@ -258,6 +258,7 @@ export class VisualOffice {
     this.focusedRoomId = null;
     this.camera = { x: 0, y: 0, zoom: 1 };
     this.targetCamera = { x: 0, y: 0, zoom: 1 };
+    this.canvasDims = { w: W, h: H };
     this.onZoomChange = null;
 
     this.actors = new Map();
@@ -321,13 +322,24 @@ export class VisualOffice {
     return this.isPortrait ? { w: PW, h: PH } : { w: W, h: H };
   }
 
+  getCanvasDims() {
+    return this.canvasDims || this.getDims();
+  }
+
+  setCanvasViewport(cw, ch, customAspect = false) {
+    this.canvasDims = { w: cw, h: ch };
+    if (!this.canvas) return;
+    this.canvas.width = Math.round(cw * this.dpr);
+    this.canvas.height = Math.round(ch * this.dpr);
+    this.canvas.style.aspectRatio = customAspect ? `${cw} / ${ch}` : '';
+  }
+
   applyLayoutMode(force = false) {
     const nextPortrait = window.matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
     if (!force && nextPortrait === this.isPortrait) return;
     this.isPortrait = nextPortrait;
     const { w, h } = this.getDims();
-    this.canvas.width = w * this.dpr;
-    this.canvas.height = h * this.dpr;
+    this.setCanvasViewport(w, h, false);
 
     // Snap staff & rover cleanly into the active layout coordinates
     this.resetZoom();
@@ -376,36 +388,58 @@ export class VisualOffice {
     });
   }
 
-  focusRoom(roomId, tapX = null, tapY = null) {
+  focusRoom(roomId) {
     const rooms = this.isPortrait ? P_ROOMS : ROOMS;
     const r = rooms[roomId];
     if (!r) {
       this.resetZoom();
       return;
     }
-    const { w, h } = this.getDims();
-    const pad = this.isPortrait ? 12 : 18;
-    const fitZoom = Math.min(w / (r.w + pad * 2), h / (r.h + pad * 2));
-    // On mobile portrait, ensure full-width rooms (Studio / Command Center) still zoom in generously (1.6x+)
-    const zoom = this.isPortrait
-      ? Math.max(1.6, Math.min(fitZoom, 2.4))
-      : Math.max(1.5, Math.min(fitZoom, 3.0));
-    const viewW = w / zoom;
-    const viewH = h / zoom;
-    const cx = tapX !== null && r.w > viewW ? tapX : r.x + r.w / 2;
-    const cy = tapY !== null && r.h > viewH ? tapY : r.y + r.h / 2;
+    const { w: worldW, h: worldH } = this.getDims();
+    let zoom;
+    let cw = worldW;
+    let ch = worldH;
+
+    if (this.isPortrait) {
+      // Mobile Portrait: zoom so the clicked room fills 100% of screen width AND crop viewport height to the exact room
+      const pad = 14;
+      zoom = Math.min(worldW / (r.w + pad * 2), 2.8);
+      cw = worldW;
+      ch = Math.max(220, Math.min(520, Math.round((r.h + pad * 2) * zoom)));
+      this.setCanvasViewport(cw, ch, true);
+    } else {
+      const pad = 18;
+      const fitZoom = Math.min(worldW / (r.w + pad * 2), worldH / (r.h + pad * 2));
+      zoom = Math.max(1.5, Math.min(fitZoom, 3.0));
+      this.setCanvasViewport(worldW, worldH, false);
+    }
+
+    const viewW = cw / zoom;
+    const viewH = ch / zoom;
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    const tx = Math.max(0, Math.min(worldW - viewW, cx - viewW / 2));
+    const ty = Math.max(0, Math.min(worldH - viewH, cy - viewH / 2));
+
     this.focusedRoomId = roomId;
-    this.targetCamera = {
-      zoom,
-      x: Math.max(0, Math.min(w - viewW, cx - viewW / 2)),
-      y: Math.max(0, Math.min(h - viewH, cy - viewH / 2))
-    };
+    this.targetCamera = { zoom, x: tx, y: ty };
+
+    if (this.isPortrait) {
+      // Snap cleanly on portrait viewport resize so there is zero jump, and keep the zoomed room centered in view
+      this.camera = { zoom, x: tx, y: ty };
+      this.canvas?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     if (this.onZoomChange) this.onZoomChange(roomId, r.label);
   }
 
   resetZoom() {
     this.focusedRoomId = null;
+    const { w, h } = this.getDims();
+    this.setCanvasViewport(w, h, false);
     this.targetCamera = { x: 0, y: 0, zoom: 1 };
+    if (this.isPortrait) {
+      this.camera = { x: 0, y: 0, zoom: 1 };
+    }
     if (this.onZoomChange) this.onZoomChange(null, null);
   }
 
@@ -462,10 +496,10 @@ export class VisualOffice {
   }
 
   bindEvents() {
-    // Exact 1:1 coordinate mapping accounting for both layout dimensions AND active room zoom camera
+    // Exact 1:1 coordinate mapping accounting for both active canvas viewport AND room zoom camera
     const getPos = (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const { w, h } = this.getDims();
+      const { w, h } = this.getCanvasDims();
       const scale = Math.min(rect.width / w, rect.height / h);
       const drawW = w * scale;
       const drawH = h * scale;
@@ -503,7 +537,7 @@ export class VisualOffice {
       if (this.onSelectAgent) this.onSelectAgent(null);
       const roomHit = this.findRoomAt(p.x, p.y);
       if (roomHit && roomHit !== this.focusedRoomId) {
-        this.focusRoom(roomHit, p.x, p.y);
+        this.focusRoom(roomHit);
       } else if (!roomHit && this.focusedRoomId) {
         this.resetZoom();
       }
@@ -523,9 +557,11 @@ export class VisualOffice {
       if (actor) candidates.push({ id: a.id, x: actor.x, y: actor.y });
     }
 
-    // Generous touch-friendly hit radius that stays accurate when zoomed in
+    // Tighter hit radius in full-office mobile view so tapping a room doesn't accidentally hit an agent; generous when zoomed in
     let bestId = null;
-    let bestDist = (this.isPortrait ? 40 : 34) / Math.max(1, this.camera.zoom * 0.72);
+    let bestDist = this.isPortrait
+      ? (this.focusedRoomId ? 30 / Math.max(1, this.camera.zoom * 0.72) : 20)
+      : 30 / Math.max(1, this.camera.zoom * 0.72);
     for (const c of candidates) {
       const d = Math.hypot(mx - c.x, my - c.y);
       if (d < bestDist) {
@@ -1524,9 +1560,9 @@ export class VisualOffice {
     this.camera.x += (this.targetCamera.x - this.camera.x) * lerp;
     this.camera.y += (this.targetCamera.y - this.camera.y) * lerp;
 
-    const { w: curW, h: curH } = this.getDims();
+    const { w: curW, h: curH } = this.getCanvasDims();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, curW * this.dpr, curH * this.dpr);
+    ctx.clearRect(0, 0, Math.round(curW * this.dpr), Math.round(curH * this.dpr));
     ctx.setTransform(
       this.dpr * this.camera.zoom,
       0,
@@ -1689,6 +1725,28 @@ export class VisualOffice {
       }
 
       drawList.sort((a, b) => a.y - b.y).forEach((item) => item.fn());
+
+      // Spotlight mask outside the focused room so the selected room stands out 100% clearly
+      if (this.focusedRoomId) {
+        const rooms = this.isPortrait ? P_ROOMS : ROOMS;
+        const fr = rooms[this.focusedRoomId];
+        if (fr) {
+          const { w: ww, h: wh } = this.getDims();
+          const pad = 4;
+          const rx = fr.x - pad;
+          const ry = fr.y - pad;
+          const rw = fr.w + pad * 2;
+          const rh = fr.h + pad * 2;
+          ctx.fillStyle = 'rgba(8, 10, 16, 0.78)';
+          ctx.fillRect(0, 0, ww, Math.max(0, ry));
+          ctx.fillRect(0, ry + rh, ww, Math.max(0, wh - (ry + rh)));
+          ctx.fillRect(0, ry, Math.max(0, rx), rh);
+          ctx.fillRect(rx + rw, ry, Math.max(0, ww - (rx + rw)), rh);
+          ctx.strokeStyle = fr.accent;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(rx, ry, rw, rh);
+        }
+      }
     } finally {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
