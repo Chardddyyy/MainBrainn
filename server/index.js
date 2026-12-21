@@ -474,6 +474,74 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+function cleanEmailText(str) {
+  return String(str || '')
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/[\u034f\u200b-\u200f\u2028\u2029\ufeff]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// --- Live Auto-Sync: Pulls latest Gmail inbox emails every 20 seconds ---
+async function syncGmailInbox() {
+  try {
+    const { stdout } = await execFileAsync(
+      'gmail',
+      ['readonly', 'read', 'in:inbox -subject:"New Aprosopo Messenger message"', '--json'],
+      { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
+    );
+    const parsed = JSON.parse(stdout || '[]');
+    const list = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+    if (!list.length) return;
+
+    const details = [];
+    let unreadCount = 0;
+
+    for (const msg of list.slice(0, 6)) {
+      const headers = msg.payload?.headers || [];
+      const getH = (name) => headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value || '';
+
+      const rawFrom = getH('From') || 'Unknown Sender';
+      const who = rawFrom
+        .replace(/<[^>]+>/g, '')
+        .replace(/^"|"$/g, '')
+        .trim() || rawFrom;
+      const subject = cleanEmailText(getH('Subject') || '(No subject)');
+      const snippet = cleanEmailText(msg.snippet || '');
+
+      const isUnread = Array.isArray(msg.labelIds) && msg.labelIds.includes('UNREAD');
+      if (isUnread) unreadCount++;
+
+      const d = msg.internalDate ? new Date(Number(msg.internalDate)) : null;
+      const timeLabel =
+        d && !Number.isNaN(d.getTime())
+          ? d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+          : 'Recent';
+
+      const text = snippet && !snippet.toLowerCase().startsWith(subject.toLowerCase())
+        ? `${subject} — ${snippet}`.slice(0, 160)
+        : subject;
+      details.push({ who: isUnread ? `${who} (Unread)` : who, time: timeLabel, text });
+    }
+
+    if (details.length) {
+      upsertSummary('gmail', {
+        status: 'connected',
+        headline: unreadCount
+          ? `${unreadCount} unread email${unreadCount === 1 ? '' : 's'} in your inbox (${details.length} latest synced).`
+          : `${details.length} recent inbox email${details.length === 1 ? '' : 's'} synced live from Gmail.`,
+        details
+      });
+    }
+  } catch {
+    // Non-fatal if Gmail CLI is temporarily unavailable
+  }
+}
+
 // --- Live Auto-Sync: Pulls real Aprosopo Messenger alerts delivered by Zapier into Gmail ---
 async function syncMessengerFromGmail() {
   try {
@@ -595,8 +663,10 @@ server.listen(PORT, HOST, () => {
   console.log(`\n  ✦ MAIN BRAIN CORE ONLINE`);
   console.log(`  ✦ Local URL: http://localhost:${PORT}`);
   console.log(`  ✦ Database:  data/mainbrain.db (SQLite)\n`);
+  syncGmailInbox();
   syncMessengerFromGmail();
   syncGoogleCalendar();
-  setInterval(syncMessengerFromGmail, 30_000);
+  setInterval(syncGmailInbox, 20_000);
+  setInterval(syncMessengerFromGmail, 25_000);
   setInterval(syncGoogleCalendar, 15_000);
 });

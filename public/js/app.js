@@ -836,25 +836,38 @@ async function boot() {
   document.addEventListener('pointerdown', ensureHandsFree, { once: true });
   document.addEventListener('keydown', ensureHandsFree, { once: true });
 
-  // Auto-refresh live state every 30s so new Messenger chats & Google Calendar events appear + alert
-  let lastMessengerKey = '';
-  let lastCalendarKey = '';
+  // Auto-refresh live state every 15s so new Gmail, Messenger & Calendar updates appear + alert
+  const getKey = (state, id) => {
+    const s = (state?.summaries || []).find((x) => x.id === id);
+    const top = s?.details?.[0];
+    return top ? `${top.who}|${top.time}|${top.text}` : '';
+  };
+  let lastGmailKey = getKey(appState, 'gmail');
+  let lastMessengerKey = getKey(appState, 'messenger');
+  let lastCalendarKey = getKey(appState, 'gcalendar');
+
   setInterval(async () => {
     try {
       const fresh = await api.getState();
-      const mSum = (fresh.summaries || []).find((s) => s.id === 'messenger');
-      const newestMsg = mSum?.details?.[0];
-      const msgKey = newestMsg ? `${newestMsg.who}|${newestMsg.time}|${newestMsg.text}` : '';
+
+      const gmailKey = getKey(fresh, 'gmail');
+      if (lastGmailKey && gmailKey && gmailKey !== lastGmailKey) {
+        const top = (fresh.summaries || []).find((s) => s.id === 'gmail')?.details?.[0];
+        if (top) notifyDevice(`New Gmail · ${top.who}`, top.text);
+      }
+      if (gmailKey) lastGmailKey = gmailKey;
+
+      const msgKey = getKey(fresh, 'messenger');
       if (lastMessengerKey && msgKey && msgKey !== lastMessengerKey) {
-        notifyDevice(`New Messenger · ${newestMsg.who}`, newestMsg.text);
+        const top = (fresh.summaries || []).find((s) => s.id === 'messenger')?.details?.[0];
+        if (top) notifyDevice(`New Messenger · ${top.who}`, top.text);
       }
       if (msgKey) lastMessengerKey = msgKey;
 
-      const cSum = (fresh.summaries || []).find((s) => s.id === 'gcalendar');
-      const newestCal = cSum?.details?.[0];
-      const calKey = cSum ? `${cSum.headline}|${newestCal?.who || ''}|${newestCal?.time || ''}` : '';
-      if (lastCalendarKey && calKey && calKey !== lastCalendarKey && newestCal) {
-        notifyDevice(`Google Calendar · ${newestCal.who}`, `${newestCal.time} — ${newestCal.text}`);
+      const calKey = getKey(fresh, 'gcalendar');
+      if (lastCalendarKey && calKey && calKey !== lastCalendarKey) {
+        const top = (fresh.summaries || []).find((s) => s.id === 'gcalendar')?.details?.[0];
+        if (top) notifyDevice(`Google Calendar · ${top.who}`, `${top.time} — ${top.text}`);
       }
       if (calKey) lastCalendarKey = calKey;
 
@@ -862,7 +875,7 @@ async function boot() {
     } catch {
       // Ignore transient poll errors
     }
-  }, 30000);
+  }, 15000);
 }
 
 boot();
