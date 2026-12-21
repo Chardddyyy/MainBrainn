@@ -486,6 +486,20 @@ export async function processCommand(rawText, precomputedAiReply = null) {
     }
   }
 
+  // 2.6. Facebook Page / Messenger reply intent (prevents misrouting to FB Page Promoter!)
+  if (
+    /\b(reply|send\s+(?:a\s+)?message|message|chat|dm)\b/i.test(lower) &&
+    /\b(fb|facebook|messenger|page\s+message|fb\s+page)\b/i.test(lower)
+  ) {
+    const draftPrompt = `The user wants to send a Facebook Page Messenger reply: "${original}".
+Write ONLY the short, warm, ready-to-send reply message text (1-2 sentences, no quotes, no extra commentary).`;
+    const draftText = (await askGemini(draftPrompt)) || original;
+    recordAgentRun('messenger');
+    const reply = `${title}, I routed this to Messenger (not the FB Page Promoter) and drafted your reply: "${draftText}". Note: Direct sending to Facebook Messenger requires your Zapier Messenger connection (or a Zapier Webhook URL in Settings → Connect Apps → Facebook Messenger).`;
+    addLog('Facebook Messenger', `Drafted FB Page reply: "${draftText}"`, 'agent');
+    return { reply, triggeredAgents: ['messenger'], action: 'draft_messenger' };
+  }
+
   // 3. Project progress query
   if (/(my progress|project progress|my projects|how are my projects|update me)/i.test(lower)) {
     const projects = getProjects();
