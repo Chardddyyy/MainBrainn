@@ -773,12 +773,21 @@ function renderSettingsModal() {
   $('specialInstructionsInput').value = settings.ai_special_instructions || '';
 }
 
+function updateSettingsTabSlider() {
+  const slider = $('sTabSlider');
+  const active = document.querySelector('.s-tab.active');
+  if (!slider || !active) return;
+  slider.style.width = `${active.offsetWidth}px`;
+  slider.style.transform = `translateX(${active.offsetLeft}px)`;
+}
+
 function openSettingsModal(tab = 'account') {
   const modal = $('settingsModal');
   if (!modal) return;
   renderSettingsModal();
-  switchSettingsTab(tab);
   modal.hidden = false;
+  switchSettingsTab(tab);
+  requestAnimationFrame(updateSettingsTabSlider);
 }
 
 function closeSettingsModal() {
@@ -793,6 +802,7 @@ function switchSettingsTab(tabName) {
   document.querySelectorAll('.s-pane[data-spane]').forEach((pane) => {
     pane.hidden = pane.dataset.spane !== tabName;
   });
+  requestAnimationFrame(updateSettingsTabSlider);
 }
 
 function updateAvatarBadge(profile, settings) {

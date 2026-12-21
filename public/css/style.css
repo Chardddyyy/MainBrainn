@@ -1202,16 +1202,18 @@ button {
 }
 
 .settings-tabs {
+  position: relative;
   display: flex;
   gap: 20px;
   padding: 0 22px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
+  flex-shrink: 0;
 }
 
 .s-tab {
+  position: relative;
   border: 0;
-  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--ink-muted);
   padding: 12px 2px;
@@ -1219,9 +1221,9 @@ button {
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  transition: none;
   box-shadow: none;
   outline: none;
+  transition: color 0.18s ease;
 }
 
 .s-tab:hover {
@@ -1232,7 +1234,18 @@ button {
 .s-tab.active {
   color: var(--ink);
   background: transparent;
-  border-bottom-color: var(--violet);
+}
+
+.s-tab-slider {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--blue), var(--violet), var(--magenta));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 
 .settings-toast {
@@ -1707,7 +1720,13 @@ button {
   color: var(--ink-muted);
   font-size: 12.5px;
   cursor: not-allowed;
-  opacity: 0.82;
+  opacity: 0.88;
+}
+
+.social-auth-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .soon-pill {
