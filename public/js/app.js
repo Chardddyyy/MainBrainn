@@ -585,13 +585,67 @@ function showSettingsToast(msg, isError = false) {
   }, 3200);
 }
 
+const AVATAR_PRESETS = [
+  { id: 'preset:initials', label: 'Initials', glyph: null, bg: 'linear-gradient(135deg,#2563eb,#8b5cf6,#ec4899)' },
+  { id: 'preset:astro', label: 'Astro Bot', glyph: '🤖', bg: 'linear-gradient(135deg,#0ea5e9,#6366f1)' },
+  { id: 'preset:orb', label: 'Cyber Orb', glyph: '✦', bg: 'linear-gradient(135deg,#7c3aed,#ec4899)' },
+  { id: 'preset:dev', label: 'Code Dev', glyph: '⚡', bg: 'linear-gradient(135deg,#10b981,#0284c7)' },
+  { id: 'preset:boss', label: 'Executive', glyph: '♛', bg: 'linear-gradient(135deg,#f59e0b,#ef4444)' },
+  { id: 'preset:star', label: 'Nova', glyph: '★', bg: 'linear-gradient(135deg,#ec4899,#f97316)' }
+];
+
+function getInitials(name) {
+  if (!name) return '';
+  const parts = String(name).trim().split(/\s+/);
+  return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase();
+}
+
+function renderAvatarInto(el, avatarVal, name = '') {
+  if (!el) return;
+  const val = String(avatarVal || 'preset:initials');
+  if (val.startsWith('data:image/')) {
+    el.style.background = 'transparent';
+    el.innerHTML = `<img src="${val}" alt="Avatar" />`;
+    return;
+  }
+  const preset = AVATAR_PRESETS.find((p) => p.id === val) || AVATAR_PRESETS[0];
+  el.style.background = preset.bg;
+  if (preset.glyph) {
+    el.textContent = preset.glyph;
+  } else {
+    const initials = getInitials(name);
+    if (initials) {
+      el.textContent = initials;
+    } else {
+      el.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+    }
+  }
+}
+
 function renderSettingsModal() {
   if (!appState) return;
-  const { profile, mcpConnections = [], aiSkills = [], settings = {} } = appState;
+  const { profile, mcpConnections = [], aiSkills = [], knowledgeDocs = [], settings = {} } = appState;
+  const activeAvatar = profile?.avatar || settings.user_avatar || 'preset:initials';
 
-  // 1. Account / Profile
+  // 1. Account / Profile + Custom Avatar Picker
+  renderAvatarInto($('accountAvatarPreview'), activeAvatar, profile?.name);
+  if ($('accountPreviewName')) {
+    $('accountPreviewName').textContent = profile ? `${profile.name} (${profile.title})` : 'Guest Account';
+  }
+  if ($('avatarPresets')) {
+    $('avatarPresets').innerHTML = AVATAR_PRESETS.map((p) => {
+      const labelGlyph = p.glyph || getInitials(profile?.name) || 'U';
+      const active = activeAvatar === p.id;
+      return `
+        <button type="button" class="avatar-preset-btn${active ? ' active' : ''}" data-avatar-pick="${esc(p.id)}">
+          <span class="avatar-circle avatar-mini" style="background:${p.bg}">${esc(labelGlyph)}</span>
+          <span>${esc(p.label)}</span>
+        </button>`;
+    }).join('');
+  }
+
   if (profile) {
-    $('accountStatusBanner').textContent = `Signed in as ${profile.name} (${profile.email}) · AI calls you "${profile.title}".`;
+    $('accountStatusBanner').textContent = `${profile.email} · Your profile and platform MCPs are linked.`;
     $('accName').value = profile.name || '';
     $('accEmail').value = profile.email || '';
     $('accTitle').value = profile.title || 'Master';
@@ -607,7 +661,7 @@ function renderSettingsModal() {
 
   // 2. MCP Platforms
   $('mcpAccountHint').innerHTML = profile
-    ? 'Edit any platform MCP endpoint below and click <strong>Save</strong>, or click <strong>Open Platform ↗</strong> to go directly to that system.'
+    ? 'Click <strong>Open Platform ↗</strong> to go directly to a connected app, or update any MCP endpoint below.'
     : 'Tip: Create your account in the <strong>Account</strong> tab first, then connect or customize your platform MCPs below.';
 
   $('mcpList').innerHTML = mcpConnections
@@ -656,6 +710,27 @@ function renderSettingsModal() {
         .join('')
     : '<p class="empty-note">No custom skills yet. Add one above so your AI can learn it.</p>';
 
+  // Render uploaded PDF / DOC / TXT knowledge files in both AI Skills and Instructions tabs
+  const docsHtml = knowledgeDocs.length
+    ? knowledgeDocs
+        .map(
+          (doc) => `
+        <div class="skill-item">
+          <div class="skill-item-head">
+            <div>
+              <span class="mcp-item-title">📄 ${esc(doc.filename)}</span>
+              <p class="skill-desc">${esc(doc.summary)}</p>
+            </div>
+            <button type="button" class="text-btn" data-doc-delete="${doc.id}">Remove</button>
+          </div>
+        </div>`
+        )
+        .join('')
+    : '';
+  document.querySelectorAll('[data-docs-list]').forEach((el) => {
+    el.innerHTML = docsHtml;
+  });
+
   // 5. Special Instructions
   $('alwaysEnglishToggle').checked = Boolean(settings.always_english);
   $('specialInstructionsInput').value = settings.ai_special_instructions || '';
@@ -683,13 +758,12 @@ function switchSettingsTab(tabName) {
   });
 }
 
-function updateAvatarBadge(profile) {
+function updateAvatarBadge(profile, settings) {
   const el = $('avatarInitials');
   if (!el) return;
+  const activeAvatar = profile?.avatar || settings?.user_avatar || 'preset:initials';
+  renderAvatarInto(el, activeAvatar, profile?.name);
   if (profile?.name) {
-    const parts = profile.name.trim().split(/\s+/);
-    const initials = (parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '');
-    el.textContent = initials.toUpperCase() || 'U';
     $('settingsBtn')?.setAttribute('title', `${profile.name} — Open Settings`);
   }
 }
@@ -699,7 +773,7 @@ function applyState(state) {
   renderSummaries();
   office.render(state.agents, runningAgents);
   applyTheme(state.settings?.theme || 'dark');
-  updateAvatarBadge(state.profile);
+  updateAvatarBadge(state.profile, state.settings);
   if ($('settingsModal') && !$('settingsModal').hidden) {
     renderSettingsModal();
   }
@@ -883,6 +957,117 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
+
+  const delDoc = e.target.closest('[data-doc-delete]');
+  if (delDoc) {
+    try {
+      const res = await api.deleteKnowledgeDoc(Number(delDoc.dataset.docDelete));
+      applyState(res.state);
+      showSettingsToast('Document removed from AI knowledge.');
+    } catch (err) {
+      showSettingsToast(err.message, true);
+    }
+    return;
+  }
+
+  const avatarPick = e.target.closest('[data-avatar-pick]');
+  if (avatarPick) {
+    const chosen = avatarPick.dataset.avatarPick;
+    try {
+      const res = await api.updateSettings({ user_avatar: chosen });
+      applyState(res.state);
+      showSettingsToast('Avatar updated!');
+    } catch (err) {
+      showSettingsToast(err.message, true);
+    }
+    return;
+  }
+
+  const dropzone = e.target.closest('[data-doc-dropzone]');
+  if (dropzone && !e.target.closest('input')) {
+    dropzone.querySelector('.doc-file-input')?.click();
+  }
+});
+
+// Custom Avatar Photo Upload (resized cleanly to 128x128 WebP/JPEG data URL)
+$('avatarFileInput')?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 128, 128);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      try {
+        const res = await api.updateSettings({ user_avatar: dataUrl });
+        applyState(res.state);
+        showSettingsToast('Custom avatar uploaded!');
+      } catch (err) {
+        showSettingsToast(err.message, true);
+      }
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+
+// Knowledge Document Upload / Drag-and-Drop (PDF, DOC, DOCX, TXT, MD)
+async function handleKnowledgeFile(file) {
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    showSettingsToast('File must be under 5 MB.', true);
+    return;
+  }
+  showSettingsToast(`Analyzing "${file.name}" with AI...`);
+  const isText = /\.(txt|md|csv|json)$/i.test(file.name) || (file.type || '').startsWith('text/');
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const payload = isText
+        ? { filename: file.name, mimeType: file.type || 'text/plain', plainText: String(reader.result || '') }
+        : {
+            filename: file.name,
+            mimeType: file.type || 'application/pdf',
+            base64Data: String(reader.result || '').split(',')[1] || ''
+          };
+      const res = await api.uploadKnowledgeDoc(payload);
+      applyState(res.state);
+      showSettingsToast(`AI learned "${file.name}" and applied it everywhere!`);
+    } catch (err) {
+      showSettingsToast(err.message || 'Could not analyze file.', true);
+    }
+  };
+  if (isText) reader.readAsText(file);
+  else reader.readAsDataURL(file);
+}
+
+document.querySelectorAll('[data-doc-dropzone]').forEach((zone) => {
+  const input = zone.querySelector('.doc-file-input');
+  input?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleKnowledgeFile(file);
+    e.target.value = '';
+  });
+  zone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zone.classList.add('dragover');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.classList.remove('dragover');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleKnowledgeFile(file);
+  });
 });
 
 document.addEventListener('change', async (e) => {

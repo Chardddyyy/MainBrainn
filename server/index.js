@@ -40,9 +40,11 @@ import {
   updateMcpConnection,
   addAiSkill,
   toggleAiSkill,
-  deleteAiSkill
+  deleteAiSkill,
+  addKnowledgeDoc,
+  deleteKnowledgeDoc
 } from './db.js';
-import { processCommand, pickAgentsForRequest, transcribeAndReplyWithGemini, executeAgentTask } from './brain.js';
+import { processCommand, pickAgentsForRequest, transcribeAndReplyWithGemini, executeAgentTask, analyzeUploadedDocument } from './brain.js';
 import { synthesizeSpeechStream } from './elevenlabs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -379,6 +381,9 @@ const server = http.createServer(async (req, res) => {
       if (typeof body.ai_special_instructions === 'string') {
         setSetting('ai_special_instructions', body.ai_special_instructions.trim().slice(0, 1000));
       }
+      if (typeof body.user_avatar === 'string' && /^(preset:[a-z0-9_-]+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/.test(body.user_avatar) && body.user_avatar.length < 180_000) {
+        updateActiveUser({ avatar: body.user_avatar });
+      }
       return sendJson(res, 200, { state: getFullState() });
     }
 
@@ -409,9 +414,33 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/account/profile' && method === 'PATCH') {
       const body = await readJsonBody(req);
-      const updated = updateActiveUser({ name: body.name, email: body.email, title: body.title });
-      if (!updated) return sendJson(res, 404, { error: 'Create an account first.' });
+      const updated = updateActiveUser({ name: body.name, email: body.email, title: body.title, avatar: body.avatar });
+      if (!updated && body.avatar === undefined) return sendJson(res, 404, { error: 'Create an account first.' });
       return sendJson(res, 200, { profile: updated, state: getFullState() });
+    }
+
+    // --- AI Knowledge Document Upload (PDF / DOC / DOCX / TXT / MD) ---
+    if (pathname === '/api/knowledge/upload' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const filename = String(body.filename || '').trim().slice(0, 140);
+      const mimeType = String(body.mimeType || 'application/octet-stream').trim();
+      const base64Data = String(body.base64Data || '').trim();
+      const plainText = String(body.plainText || '').trim();
+      if (!filename || (!base64Data && !plainText)) {
+        return sendJson(res, 400, { error: 'Please select a valid PDF, DOC, DOCX, TXT, or MD file.' });
+      }
+      const summary = await analyzeUploadedDocument({ filename, mimeType, base64Data, plainText });
+      const doc = addKnowledgeDoc({ filename, mime_type: mimeType, summary });
+      addLog('Main Brain', `Analyzed & learned document "${doc.filename}".`, 'brain');
+      return sendJson(res, 201, { doc, state: getFullState() });
+    }
+
+    const knowledgeMatch = pathname.match(/^\/api\/knowledge\/(\d+)$/);
+    if (knowledgeMatch && method === 'DELETE') {
+      const id = Number(knowledgeMatch[1]);
+      const ok = deleteKnowledgeDoc(id);
+      if (!ok) return sendJson(res, 404, { error: 'Document not found.' });
+      return sendJson(res, 200, { deleted: true, state: getFullState() });
     }
 
     // --- Platform MCP Connections ---

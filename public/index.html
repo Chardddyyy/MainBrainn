@@ -150,7 +150,36 @@
       <div class="settings-body">
         <!-- Tab 1: Account / User Profile -->
         <section class="s-pane active" data-spane="account">
-          <div id="accountStatusBanner" class="s-banner"></div>
+          <div class="account-profile-card">
+            <div class="avatar-circle avatar-lg" id="accountAvatarPreview"></div>
+            <div class="account-profile-meta">
+              <strong id="accountPreviewName">Guest Account</strong>
+              <span id="accountStatusBanner">Create your account first so your profile and MCPs are saved securely.</span>
+            </div>
+          </div>
+
+          <div class="avatar-picker-block">
+            <div class="avatar-picker-head">
+              <span>Choose Avatar (or upload your own)</span>
+              <label class="text-btn accent avatar-upload-lbl">
+                Upload Photo
+                <input type="file" id="avatarFileInput" accept="image/png,image/jpeg,image/webp" hidden />
+              </label>
+            </div>
+            <div class="avatar-presets" id="avatarPresets"></div>
+          </div>
+
+          <div class="social-auth-row">
+            <button type="button" class="social-auth-btn" disabled title="OAuth sign-in coming soon">
+              <span>Continue with Gmail</span>
+              <span class="soon-pill">Coming Soon</span>
+            </button>
+            <button type="button" class="social-auth-btn" disabled title="Facebook sign-in coming soon">
+              <span>Continue with Facebook</span>
+              <span class="soon-pill">Coming Soon</span>
+            </button>
+          </div>
+
           <form id="accountForm" class="s-form">
             <label class="s-field">
               <span>Full Name</span>
@@ -174,7 +203,16 @@
 
         <!-- Tab 2: Platform MCP Connections -->
         <section class="s-pane" data-spane="mcp" hidden>
-          <p class="s-hint" id="mcpAccountHint">Connect or update the MCP endpoint for each platform below, or click <strong>Open Platform</strong> to launch it directly.</p>
+          <div class="mcp-how-card">
+            <strong>How MCP Works &amp; How to Set It Up</strong>
+            <p>MCP (Model Context Protocol) securely connects Main Brain to your real platforms (Gmail, Calendar, Facebook, Messenger, TikTok, Discord) so your AI agents can read updates and perform approved actions.</p>
+            <ol>
+              <li><strong>Step 1:</strong> Create your profile in the <strong>Account</strong> tab first.</li>
+              <li><strong>Step 2:</strong> Click <strong>Open Platform ↗</strong> on any card below (or open <strong>Zapier MCP Hub</strong>) and authorize your account.</li>
+              <li><strong>Step 3:</strong> Paste your MCP endpoint URL into that platform's box and click <strong>Save</strong> — it connects immediately.</li>
+            </ol>
+          </div>
+          <p class="s-hint" id="mcpAccountHint"></p>
           <div id="mcpList" class="mcp-list"></div>
         </section>
 
@@ -204,6 +242,12 @@
             <button type="submit" class="send-btn">Add Skill</button>
           </form>
           <div id="skillsList" class="skills-list"></div>
+          <div class="doc-dropzone" data-doc-dropzone="skills">
+            <input type="file" class="doc-file-input" accept=".pdf,.doc,.docx,.txt,.md" hidden />
+            <strong>Drop or upload a PDF / DOC / TXT skill guide</strong>
+            <small>Main Brain analyzes your file and applies its knowledge across all agents &amp; replies.</small>
+          </div>
+          <div class="docs-list" data-docs-list></div>
         </section>
 
         <!-- Tab 5: Special AI Instructions -->
@@ -223,6 +267,12 @@
             </label>
             <button type="submit" class="speak-btn s-submit-btn">Save Instructions</button>
           </form>
+          <div class="doc-dropzone" data-doc-dropzone="rules">
+            <input type="file" class="doc-file-input" accept=".pdf,.doc,.docx,.txt,.md" hidden />
+            <strong>Drop or upload an Instruction PDF / DOC / TXT</strong>
+            <small>Upload SOPs, brand guidelines, or coding rules — Main Brain reads and enforces them automatically.</small>
+          </div>
+          <div class="docs-list" data-docs-list></div>
         </section>
       </div>
     </div>

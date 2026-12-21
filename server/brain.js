@@ -12,7 +12,8 @@ import {
   createProject,
   getSetting,
   getActiveUser,
-  getAiSkills
+  getAiSkills,
+  getKnowledgeDocs
 } from './db.js';
 
 function buildAiDirectives() {
@@ -21,6 +22,7 @@ function buildAiDirectives() {
   const alwaysEnglish = getSetting('always_english', 'true') === 'true';
   const customRules = String(getSetting('ai_special_instructions', '') || '').trim();
   const activeSkills = getAiSkills().filter((s) => s.is_enabled);
+  const docs = getKnowledgeDocs().slice(0, 6);
 
   const parts = [`Always address the user respectfully as "${title}".`];
   if (alwaysEnglish) {
@@ -29,10 +31,59 @@ function buildAiDirectives() {
   if (activeSkills.length) {
     parts.push(`Active learned skills: ${activeSkills.map((s) => `${s.name} (${s.description})`).join('; ')}.`);
   }
+  if (docs.length) {
+    parts.push(`Uploaded knowledge documents to apply everywhere: ${docs.map((d) => `[${d.filename}: ${d.summary}]`).join(' ')}`);
+  }
   if (customRules) {
     parts.push(`Special instructions: ${customRules}`);
   }
   return parts.join(' ');
+}
+
+/**
+ * Analyzes an uploaded PDF, DOC/DOCX, TXT, or Markdown file using Gemini 3.1 Flash Lite
+ * and extracts concise, reusable rules/knowledge for Main Brain to apply across all tasks.
+ */
+export async function analyzeUploadedDocument({ filename, mimeType, base64Data, plainText = '' }) {
+  const apiKey = process.env.GEMINI_API_KEY || getSetting('gemini_api_key', '');
+  const prompt = `Analyze this uploaded file ("${filename}") for Main Brain AI. Extract the key instructions, skills, workflows, or facts the AI should remember and apply across all future tasks. Return a clear, dense 2-to-4 sentence summary in plain English (no markdown symbols).`;
+
+  if (apiKey) {
+    for (const model of ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']) {
+      try {
+        const parts = [{ text: prompt }];
+        if (plainText) {
+          parts.push({ text: `File content:\n${plainText.slice(0, 12000)}` });
+        } else if (base64Data) {
+          const safeMime = mimeType === 'application/pdf' ? 'application/pdf' : 'text/plain';
+          parts.push({ inline_data: { mime_type: safeMime, data: base64Data } });
+        }
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(15000),
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig: { temperature: 0.25, maxOutputTokens: 260 }
+            })
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (out) return out.replace(/[*#_`]/g, '');
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  return plainText
+    ? `Loaded "${filename}": ${plainText.replace(/\s+/g, ' ').trim().slice(0, 220)}`
+    : `Uploaded "${filename}" and attached it to Main Brain's active knowledge base.`;
 }
 
 const AGENT_KEYWORDS = {

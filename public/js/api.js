@@ -52,6 +52,10 @@ export const api = {
     request(`/api/skills/${id}`, { method: 'PATCH', body: JSON.stringify({ is_enabled }) }),
   deleteSkill: (id) =>
     request(`/api/skills/${id}`, { method: 'DELETE' }),
+  uploadKnowledgeDoc: (payload) =>
+    request('/api/knowledge/upload', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteKnowledgeDoc: (id) =>
+    request(`/api/knowledge/${id}`, { method: 'DELETE' }),
   createProject: (title, assigned_agents) =>
     request('/api/projects', { method: 'POST', body: JSON.stringify({ title, assigned_agents }) }),
   updateProject: (id, patch) =>

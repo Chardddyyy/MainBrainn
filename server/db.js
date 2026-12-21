@@ -101,7 +101,21 @@ db.exec(`
     is_enabled INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
   );
+
+  CREATE TABLE IF NOT EXISTS ai_knowledge_docs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
 `);
+
+try {
+  db.exec(`ALTER TABLE user_accounts ADD COLUMN avatar TEXT NOT NULL DEFAULT 'preset:initials'`);
+} catch {
+  // Column already exists
+}
 
 // Safe migration: ensure depends_on column exists on older DB files
 try {
@@ -648,34 +662,58 @@ function hashPassword(password) {
 
 export function getActiveUser() {
   const activeId = parseInt(getSetting('active_user_id', '0'), 10);
-  let row = activeId ? db.prepare('SELECT id, name, email, title, created_at FROM user_accounts WHERE id = ?').get(activeId) : null;
+  let row = activeId ? db.prepare('SELECT id, name, email, title, avatar, created_at FROM user_accounts WHERE id = ?').get(activeId) : null;
   if (!row) {
-    row = db.prepare('SELECT id, name, email, title, created_at FROM user_accounts ORDER BY id DESC LIMIT 1').get() || null;
+    row = db.prepare('SELECT id, name, email, title, avatar, created_at FROM user_accounts ORDER BY id DESC LIMIT 1').get() || null;
   }
   return row;
 }
 
-export function createUserAccount({ name, email, title = 'Master', password }) {
+export function createUserAccount({ name, email, title = 'Master', password, avatar = 'preset:initials' }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(name || '').trim();
   const cleanTitle = String(title || 'Master').trim() || 'Master';
+  const cleanAvatar = String(avatar || getSetting('user_avatar', 'preset:initials'));
   const passwordHash = hashPassword(password);
   const info = db
-    .prepare('INSERT INTO user_accounts (name, email, title, password_hash) VALUES (?, ?, ?, ?)')
-    .run(cleanName, cleanEmail, cleanTitle, passwordHash);
+    .prepare('INSERT INTO user_accounts (name, email, title, password_hash, avatar) VALUES (?, ?, ?, ?, ?)')
+    .run(cleanName, cleanEmail, cleanTitle, passwordHash, cleanAvatar);
   const id = Number(info.lastInsertRowid);
   setSetting('active_user_id', String(id));
-  return db.prepare('SELECT id, name, email, title, created_at FROM user_accounts WHERE id = ?').get(id);
+  setSetting('user_avatar', cleanAvatar);
+  return db.prepare('SELECT id, name, email, title, avatar, created_at FROM user_accounts WHERE id = ?').get(id);
 }
 
-export function updateActiveUser({ name, email, title }) {
+export function updateActiveUser({ name, email, title, avatar }) {
+  if (avatar !== undefined) {
+    setSetting('user_avatar', String(avatar));
+  }
   const current = getActiveUser();
   if (!current) return null;
   const nextName = String(name ?? current.name).trim() || current.name;
   const nextEmail = String(email ?? current.email).trim().toLowerCase() || current.email;
   const nextTitle = String(title ?? current.title).trim() || 'Master';
-  db.prepare('UPDATE user_accounts SET name = ?, email = ?, title = ? WHERE id = ?').run(nextName, nextEmail, nextTitle, current.id);
-  return db.prepare('SELECT id, name, email, title, created_at FROM user_accounts WHERE id = ?').get(current.id);
+  const nextAvatar = avatar !== undefined ? String(avatar) : (current.avatar || 'preset:initials');
+  db.prepare('UPDATE user_accounts SET name = ?, email = ?, title = ?, avatar = ? WHERE id = ?')
+    .run(nextName, nextEmail, nextTitle, nextAvatar, current.id);
+  return db.prepare('SELECT id, name, email, title, avatar, created_at FROM user_accounts WHERE id = ?').get(current.id);
+}
+
+// --- AI Uploaded Knowledge Documents (PDF / DOC / TXT) ---
+export function getKnowledgeDocs() {
+  return db.prepare('SELECT * FROM ai_knowledge_docs ORDER BY id DESC').all();
+}
+
+export function addKnowledgeDoc({ filename, mime_type, summary }) {
+  const info = db
+    .prepare('INSERT INTO ai_knowledge_docs (filename, mime_type, summary) VALUES (?, ?, ?)')
+    .run(String(filename).trim(), String(mime_type || 'text/plain').trim(), String(summary).trim());
+  return db.prepare('SELECT * FROM ai_knowledge_docs WHERE id = ?').get(Number(info.lastInsertRowid));
+}
+
+export function deleteKnowledgeDoc(id) {
+  const res = db.prepare('DELETE FROM ai_knowledge_docs WHERE id = ?').run(id);
+  return res.changes > 0;
 }
 
 // --- Platform MCP Connections ---
@@ -733,12 +771,14 @@ export function getFullState() {
   const profile = getActiveUser();
   const mcpConnections = getMcpConnections();
   const aiSkills = getAiSkills();
+  const knowledgeDocs = getKnowledgeDocs();
   const settings = {
     voice_enabled: true,
     continuous_mode: getSetting('continuous_mode', 'false') === 'true',
     theme: getSetting('theme', 'dark') === 'light' ? 'light' : 'dark',
     always_english: getSetting('always_english', 'true') === 'true',
     ai_special_instructions: getSetting('ai_special_instructions', ''),
+    user_avatar: profile?.avatar || getSetting('user_avatar', 'preset:initials'),
     elevenlabs_voice_id: getSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh'),
     elevenlabs_configured: Boolean(process.env.ELEVENLABS_API_KEY || getSetting('elevenlabs_api_key', '')),
     gemini_configured: Boolean(process.env.GEMINI_API_KEY || getSetting('gemini_api_key', ''))
@@ -750,7 +790,7 @@ export function getFullState() {
     waitingQueue: queue.filter(q => q.status !== 'posted').length,
     activeProjects: projects.filter(p => p.stage !== 'completed').length
   };
-  return { agents, queue, logs, projects, summaries, profile, mcpConnections, aiSkills, settings, stats };
+  return { agents, queue, logs, projects, summaries, profile, mcpConnections, aiSkills, knowledgeDocs, settings, stats };
 }
 
 function safeJsonParse(str, fallback) {
