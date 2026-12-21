@@ -7,6 +7,97 @@
  */
 const W = 1120;
 const H = 680;
+const PW = 620;
+const PH = 980;
+
+const P_ROOMS = {
+  executive: {
+    x: 16, y: 16, w: 230, h: 168, label: 'BOSS SUITE', floor: '#20232d', accent: '#fbbf24',
+    doorSide: 'bottom', doorPos: 131, doorW: 36,
+    doorIn: { x: 131, y: 168 }, doorOut: { x: 131, y: 199 }, hub: 'r1'
+  },
+  meeting: {
+    x: 264, y: 16, w: 340, h: 168, label: 'MEETING ROOM', floor: '#21242e', accent: '#94a3b8',
+    doorSide: 'bottom', doorPos: 434, doorW: 40,
+    doorIn: { x: 434, y: 168 }, doorOut: { x: 434, y: 199 }, hub: 'r1'
+  },
+  workstation: {
+    x: 16, y: 214, w: 588, h: 168, label: 'CONTENT & VIDEO STUDIO', floor: '#1d2028', accent: '#60a5fa',
+    doorSide: 'top', doorPos: 310, doorW: 44,
+    doorIn: { x: 310, y: 232 }, doorOut: { x: 310, y: 199 }, hub: 'r1'
+  },
+  command: {
+    x: 16, y: 412, w: 588, h: 212, label: 'COMMAND CENTER', floor: '#171c26', accent: '#38e8ff',
+    doorSide: 'top', doorPos: 310, doorW: 44,
+    doorIn: { x: 310, y: 430 }, doorOut: { x: 310, y: 397 }, hub: 'r2'
+  },
+  briefing: {
+    x: 16, y: 654, w: 286, h: 142, label: 'WATCHING ROOM', floor: '#1d202b', accent: '#60a5fa',
+    doorSide: 'top', doorPos: 159, doorW: 36,
+    doorIn: { x: 159, y: 672 }, doorOut: { x: 159, y: 639 }, hub: 'r3'
+  },
+  lounge: {
+    x: 318, y: 654, w: 286, h: 142, label: 'GAMING ROOM', floor: '#212230', accent: '#f472b6',
+    doorSide: 'top', doorPos: 461, doorW: 36,
+    doorIn: { x: 461, y: 672 }, doorOut: { x: 461, y: 639 }, hub: 'r3'
+  },
+  pantry: {
+    x: 16, y: 820, w: 332, h: 144, label: 'DINING & PANTRY', floor: '#222530', accent: '#fbbf24',
+    doorSide: 'top', doorPos: 182, doorW: 38,
+    doorIn: { x: 182, y: 838 }, doorOut: { x: 182, y: 808 }, hub: 'r4'
+  },
+  server: {
+    x: 364, y: 820, w: 240, h: 144, label: 'SERVER & COMMS', floor: '#171a23', accent: '#c084fc',
+    doorSide: 'top', doorPos: 484, doorW: 36,
+    doorIn: { x: 484, y: 838 }, doorOut: { x: 484, y: 808 }, hub: 'r4'
+  }
+};
+
+const P_HUBS = {
+  r1: { x: 310, y: 199 },
+  r2: { x: 310, y: 397 },
+  r3: { x: 310, y: 639 },
+  r4: { x: 310, y: 808 }
+};
+
+const P_MEETING_SEATS = [
+  { x: 356, y: 68, facing: Math.PI / 2 },
+  { x: 395, y: 68, facing: Math.PI / 2 },
+  { x: 434, y: 68, facing: Math.PI / 2 },
+  { x: 473, y: 68, facing: Math.PI / 2 },
+  { x: 512, y: 68, facing: Math.PI / 2 },
+  { x: 356, y: 140, facing: -Math.PI / 2 },
+  { x: 395, y: 140, facing: -Math.PI / 2 },
+  { x: 434, y: 140, facing: -Math.PI / 2 },
+  { x: 473, y: 140, facing: -Math.PI / 2 },
+  { x: 512, y: 140, facing: -Math.PI / 2 }
+];
+
+const P_AGENT_STATIONS = {
+  anim2d:    { room: 'workstation', x: 150, y: 274, facing: -Math.PI / 2 },
+  affil:     { room: 'workstation', x: 450, y: 274, facing: -Math.PI / 2 },
+  gta6:      { room: 'workstation', x: 150, y: 344, facing: -Math.PI / 2 },
+  fbpage:    { room: 'workstation', x: 450, y: 344, facing: -Math.PI / 2 },
+  tiktok:    { room: 'command',     x: 185, y: 526, facing: -Math.PI / 2 },
+  fbreels:   { room: 'command',     x: 310, y: 526, facing: -Math.PI / 2 },
+  discord:   { room: 'command',     x: 435, y: 526, facing: -Math.PI / 2 },
+  email:     { room: 'command',     x: 240, y: 594, facing: -Math.PI / 2 },
+  gcal:      { room: 'command',     x: 380, y: 594, facing: -Math.PI / 2 },
+  messenger: { room: 'server',      x: 458, y: 924, facing: -Math.PI / 2 }
+};
+
+const P_HANGOUTS = [
+  { room: 'lounge',   x: 388, y: 706, facing: Math.PI / 2,  activity: 'Gaming' },
+  { room: 'lounge',   x: 460, y: 706, facing: Math.PI / 2,  activity: 'Gaming' },
+  { room: 'lounge',   x: 532, y: 706, facing: Math.PI / 2,  activity: 'Gaming' },
+  { room: 'briefing', x: 86,  y: 730, facing: -Math.PI / 2, activity: 'Watching' },
+  { room: 'briefing', x: 156, y: 730, facing: -Math.PI / 2, activity: 'Watching' },
+  { room: 'briefing', x: 226, y: 730, facing: -Math.PI / 2, activity: 'Watching' },
+  { room: 'pantry',   x: 110, y: 932, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 170, y: 932, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 230, y: 932, facing: -Math.PI / 2, activity: 'Eating' },
+  { room: 'pantry',   x: 290, y: 932, facing: -Math.PI / 2, activity: 'Coffee' }
+];
 
 const ROOMS = {
   briefing: {
@@ -117,10 +208,12 @@ const SPECIALIST_LOOKS = {
   messenger: { hair: '#472c1e', skin: '#ecc2a3', jacket: '#2a2138', accent: '#c084fc' }
 };
 
-function buildDoorPath(fromRoomId, toRoomId, targetX, targetY) {
+function buildDoorPath(fromRoomId, toRoomId, targetX, targetY, isPortrait = false) {
   if (fromRoomId === toRoomId) return [{ x: targetX, y: targetY }];
-  const fromR = ROOMS[fromRoomId];
-  const toR = ROOMS[toRoomId];
+  const roomMap = isPortrait ? P_ROOMS : ROOMS;
+  const hubMap = isPortrait ? P_HUBS : CORRIDOR_HUBS;
+  const fromR = roomMap[fromRoomId];
+  const toR = roomMap[toRoomId];
   if (!fromR || !toR) return [{ x: targetX, y: targetY }];
 
   const pts = [
@@ -128,12 +221,12 @@ function buildDoorPath(fromRoomId, toRoomId, targetX, targetY) {
     { x: fromR.doorOut.x, y: fromR.doorOut.y }
   ];
 
-  const fromHub = CORRIDOR_HUBS[fromR.hub];
-  const toHub = CORRIDOR_HUBS[toR.hub];
+  const fromHub = hubMap[fromR.hub];
+  const toHub = hubMap[toR.hub];
   if (fromR.hub !== toR.hub) {
     pts.push({ x: fromHub.x, y: fromHub.y });
     pts.push({ x: toHub.x, y: toHub.y });
-  } else if (fromR.hub === 'upper' || fromR.hub === 'lower') {
+  } else if (isPortrait || fromR.hub === 'upper' || fromR.hub === 'lower') {
     pts.push({ x: toR.doorOut.x, y: fromR.doorOut.y });
   }
 
@@ -199,35 +292,81 @@ export class VisualOffice {
     this.rover = { x: 374, y: 478, idx: 1, facing: 0 };
 
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.isPortrait = window.matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
     if (!this.canvas || !this.ctx) return;
 
-    this.canvas.width = W * this.dpr;
-    this.canvas.height = H * this.dpr;
+    this.applyLayoutMode(true);
+    window.addEventListener('resize', () => this.applyLayoutMode(false));
 
     this.bindEvents();
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
   }
 
+  getDims() {
+    return this.isPortrait ? { w: PW, h: PH } : { w: W, h: H };
+  }
+
+  applyLayoutMode(force = false) {
+    const nextPortrait = window.matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
+    if (!force && nextPortrait === this.isPortrait) return;
+    this.isPortrait = nextPortrait;
+    const { w, h } = this.getDims();
+    this.canvas.width = w * this.dpr;
+    this.canvas.height = h * this.dpr;
+
+    // Snap staff & rover cleanly into the active layout coordinates
+    if (this.isPortrait) {
+      this.boss.x = 131; this.boss.y = 66; this.boss.room = 'executive'; this.boss.path = [];
+      this.manager.x = 104; this.manager.y = 138; this.manager.room = 'executive'; this.manager.path = [];
+      this.janitor.x = 310; this.janitor.y = 199; this.janitor.room = 'pantry'; this.janitor.path = [];
+      this.roverRoute = [
+        { x: 182, y: 808 }, { x: 310, y: 808 }, { x: 310, y: 639 },
+        { x: 310, y: 397 }, { x: 310, y: 199 }, { x: 131, y: 199 },
+        { x: 310, y: 199 }, { x: 310, y: 808 }
+      ];
+      this.rover = { x: 182, y: 808, idx: 1, facing: 0 };
+    } else {
+      this.boss.x = 842; this.boss.y = 68; this.boss.room = 'executive'; this.boss.path = [];
+      this.manager.x = 816; this.manager.y = 148; this.manager.room = 'executive'; this.manager.path = [];
+      this.janitor.x = 524; this.janitor.y = 232; this.janitor.room = 'pantry'; this.janitor.path = [];
+      this.roverRoute = [
+        { x: 374, y: 478 }, { x: 524, y: 478 }, { x: 524, y: 356 },
+        { x: 524, y: 232 }, { x: 842, y: 232 }, { x: 524, y: 232 }, { x: 524, y: 478 }
+      ];
+      this.rover = { x: 374, y: 478, idx: 1, facing: 0 };
+    }
+
+    // Reposition all 10 agents to their matching desks/hangouts in the new layout
+    const stations = this.isPortrait ? P_AGENT_STATIONS : AGENT_STATIONS;
+    const hangouts = this.isPortrait ? P_HANGOUTS : HANGOUTS;
+    this.agents.forEach((a, i) => {
+      const actor = this.actors.get(a.id);
+      if (!actor) return;
+      const desk = stations[a.id];
+      const spot = !this.runningIds.has(a.id) && i % 2 === 1 ? hangouts[i % hangouts.length] : null;
+      const pos = spot || desk;
+      if (pos) {
+        actor.x = pos.x;
+        actor.y = pos.y;
+        actor.room = pos.room;
+        actor.targetRoom = pos.room;
+        actor.facing = pos.facing;
+        actor.finalFacing = pos.facing;
+        actor.path = [];
+        actor.activity = spot ? spot.activity : null;
+      }
+    });
+  }
+
   bindEvents() {
-    // Account for both desktop letterboxing AND mobile portrait 90° landscape rotation
+    // Exact 1:1 upright coordinate mapping for both Desktop (1120x680) and Mobile Portrait (620x980)
     const getPos = (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const isRotatedMobile = window.matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
-      if (isRotatedMobile) {
-        const scale = Math.min(rect.height / W, rect.width / H);
-        const drawH = W * scale;
-        const drawW = H * scale;
-        const offsetY = (rect.height - drawH) / 2;
-        const offsetX = (rect.width - drawW) / 2;
-        return {
-          x: (e.clientY - rect.top - offsetY) / scale,
-          y: (rect.right - e.clientX - offsetX) / scale
-        };
-      }
-      const scale = Math.min(rect.width / W, rect.height / H);
-      const drawW = W * scale;
-      const drawH = H * scale;
+      const { w, h } = this.getDims();
+      const scale = Math.min(rect.width / w, rect.height / h);
+      const drawW = w * scale;
+      const drawH = h * scale;
       const offsetX = (rect.width - drawW) / 2;
       const offsetY = (rect.height - drawH) / 2;
       return {
@@ -308,22 +447,28 @@ export class VisualOffice {
     this.manager.bubble = 'Facilitating Sync';
 
     // Boss takes the head of the Meeting Room table; AI Manager stands beside
-    this.sendActorTo(this.boss, 'meeting', 332, 120, 0);
-    this.sendActorTo(this.manager, 'meeting', 606, 120, Math.PI);
+    if (this.isPortrait) {
+      this.sendActorTo(this.boss, 'meeting', 306, 104, 0);
+      this.sendActorTo(this.manager, 'meeting', 562, 104, Math.PI);
+    } else {
+      this.sendActorTo(this.boss, 'meeting', 332, 120, 0);
+      this.sendActorTo(this.manager, 'meeting', 606, 120, Math.PI);
+    }
 
     // Send all active bots to the 10 conference seats around the Meeting Room table
+    const seats = this.isPortrait ? P_MEETING_SEATS : MEETING_SEATS;
     this.agents.forEach((a, idx) => {
       if (!a.is_enabled) return;
       const actor = this.actors.get(a.id);
       if (!actor) return;
-      const seat = MEETING_SEATS[idx % MEETING_SEATS.length];
+      const seat = seats[idx % seats.length];
       this.sendActorTo(actor, 'meeting', seat.x, seat.y, seat.facing);
       this.setAgentBubble(a.id, 'In Meeting', durationMs);
     });
   }
 
   sendActorTo(actor, destRoom, destX, destY, finalFacing = -Math.PI / 2) {
-    actor.path = buildDoorPath(actor.room, destRoom, destX, destY);
+    actor.path = buildDoorPath(actor.room, destRoom, destX, destY, this.isPortrait);
     actor.targetRoom = destRoom;
     actor.finalFacing = finalFacing;
   }
@@ -333,12 +478,13 @@ export class VisualOffice {
     this.runningIds = new Set(runningSet);
 
     const now = performance.now();
+    const stations = this.isPortrait ? P_AGENT_STATIONS : AGENT_STATIONS;
+    const hangouts = this.isPortrait ? P_HANGOUTS : HANGOUTS;
     this.agents.forEach((a, i) => {
-      const desk = AGENT_STATIONS[a.id] || { room: 'workstation', x: 200 + i * 30, y: 340, facing: -Math.PI / 2 };
+      const desk = stations[a.id] || { room: 'workstation', x: 200 + i * 30, y: 340, facing: -Math.PI / 2 };
       if (!this.actors.has(a.id)) {
-        // Start half of idle agents in Gaming/Watching/Eating rooms so the office immediately looks alive!
         const startAtHangout = !this.runningIds.has(a.id) && i % 2 === 1;
-        const spot = startAtHangout ? HANGOUTS[i % HANGOUTS.length] : null;
+        const spot = startAtHangout ? hangouts[i % hangouts.length] : null;
         this.actors.set(a.id, {
           x: spot ? spot.x : desk.x,
           y: spot ? spot.y : desk.y,
@@ -360,6 +506,160 @@ export class VisualOffice {
         }
       }
     });
+  }
+
+  // --- Upright Native Portrait Floor Plan (Mobile Portrait View: 620 x 980) ---
+  drawPortraitFloorPlan(ctx, t) {
+    ctx.fillStyle = '#12141a';
+    ctx.fillRect(0, 0, PW, PH);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.026)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < PW; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, PH); ctx.stroke(); }
+    for (let y = 0; y < PH; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(PW, y); ctx.stroke(); }
+
+    // Corridor guide lanes
+    ctx.fillStyle = 'rgba(56, 232, 255, 0.045)';
+    ctx.fillRect(90, 196, 440, 6);
+    ctx.fillRect(307, 196, 6, 616);
+    ctx.fillRect(110, 636, 400, 6);
+    ctx.fillRect(140, 805, 370, 6);
+
+    for (const r of Object.values(P_ROOMS)) {
+      this.drawRoomWithDoor(ctx, r);
+    }
+
+    // 1. BOSS SUITE (Top-Left)
+    ctx.fillStyle = '#252938';
+    ctx.fillRect(54, 56, 154, 96);
+    this.drawWoodFurniture(ctx, 76, 76, 110, 38, true);
+    this.drawLaptop(ctx, 122, 86);
+    this.drawWarmLight(ctx, 90, 86, 26);
+    this.drawChair(ctx, 131, 66);
+    this.drawChair(ctx, 104, 138);
+    this.drawChair(ctx, 158, 138);
+    this.drawPlant(ctx, 36, 36);
+
+    // 2. MEETING ROOM (Top-Right)
+    const inMeeting = performance.now() < this.meetingUntil;
+    if (inMeeting) {
+      ctx.fillStyle = 'rgba(167, 139, 250, 0.08)';
+      ctx.fillRect(266, 18, 336, 164);
+      const secsLeft = Math.max(1, Math.ceil((this.meetingUntil - performance.now()) / 1000));
+      this.drawTag(ctx, 434, 44, `TEAM MEETING · ${secsLeft}s`, '#ec4899');
+    }
+    this.drawWoodFurniture(ctx, 336, 80, 196, 48, true);
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(396, 98, 76, 10);
+    ctx.fillStyle = inMeeting ? '#ec4899' : '#38e8ff';
+    ctx.fillRect(428, 101, 12, 4);
+    for (const s of P_MEETING_SEATS) this.drawChair(ctx, s.x, s.y);
+    this.drawPlant(ctx, 286, 36);
+    this.drawPlant(ctx, 582, 36);
+
+    // 3. CONTENT & VIDEO STUDIO (Row 2)
+    const pws = [
+      { x: 86,  y: 236, id: 'anim2d' },
+      { x: 386, y: 236, id: 'affil' },
+      { x: 86,  y: 306, id: 'gta6' },
+      { x: 386, y: 306, id: 'fbpage' }
+    ];
+    for (const d of pws) {
+      this.drawWoodFurniture(ctx, d.x, d.y, 128, 30, true);
+      const run = this.runningIds.has(d.id);
+      this.drawMonitor(ctx, d.x + 20, d.y + 4, 36, 11, run ? '#fbbf24' : '#38bdf8');
+      this.drawMonitor(ctx, d.x + 66, d.y + 4, 36, 11, run ? '#fbbf24' : '#a78bfa');
+      this.drawChair(ctx, d.x + 64, d.y + 38);
+    }
+    this.drawCeilingFan(ctx, 310, 304, t);
+    this.drawPlant(ctx, 40, 240);
+    this.drawPlant(ctx, 580, 358);
+
+    // 4. COMMAND CENTER (Row 3)
+    this.drawDropShadow(ctx, 84, 426, 452, 56);
+    ctx.fillStyle = '#061020';
+    ctx.fillRect(84, 424, 452, 56);
+    ctx.strokeStyle = 'rgba(56, 232, 255, 0.7)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(84, 424, 452, 56);
+    for (let b = 0; b < 7; b++) {
+      const bh = 8 + Math.abs(Math.sin(t * 2.2 + b * 0.9)) * 20;
+      ctx.fillStyle = b % 2 ? '#38e8ff' : '#a78bfa';
+      ctx.fillRect(98 + b * 10, 464 - bh, 6, bh);
+    }
+    const mx = 190, my = 430, mw = 230, mh = 44;
+    ctx.fillStyle = 'rgba(14, 30, 56, 0.75)';
+    ctx.fillRect(mx, my, mw, mh);
+    const sweepX = mx + ((t * 52) % mw);
+    ctx.fillStyle = 'rgba(56, 232, 255, 0.32)';
+    ctx.fillRect(Math.max(mx, sweepX - 18), my, Math.min(18, sweepX - mx), mh);
+    const gx = 486, gy = 452;
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(gx, gy, 14, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ec4899';
+    ctx.beginPath(); ctx.arc(gx, gy, 14, t * 1.4, t * 1.4 + Math.PI * 1.35); ctx.stroke();
+
+    const drawPConsole = (cy, active) => {
+      ctx.fillStyle = '#252a36';
+      ctx.fillRect(136, cy, 348, 28);
+      ctx.strokeStyle = '#3f4759';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(136, cy, 348, 28);
+      for (let m = 0; m < 6; m++) this.drawMonitor(ctx, 148 + m * 54, cy + 4, 42, 10, active ? '#fbbf24' : '#38bdf8');
+    };
+    drawPConsole(492, this.runningIds.has('tiktok') || this.runningIds.has('fbreels') || this.runningIds.has('discord'));
+    drawPConsole(560, this.runningIds.has('email') || this.runningIds.has('gcal'));
+    this.drawChair(ctx, 185, 526); this.drawChair(ctx, 310, 526); this.drawChair(ctx, 435, 526);
+    this.drawChair(ctx, 240, 594); this.drawChair(ctx, 380, 594);
+    this.drawServerRack(ctx, 32, 434, t);
+    this.drawServerRack(ctx, 548, 534, t + 1.1);
+
+    // 5. WATCHING ROOM (Row 4 Left)
+    const movieHue = (t * 32 + 190) % 360;
+    ctx.fillStyle = '#0a0f1e';
+    ctx.fillRect(74, 672, 164, 12);
+    ctx.fillStyle = `hsla(${movieHue}, 75%, 62%, 0.8)`;
+    ctx.fillRect(78, 675, 156, 6);
+    for (let col = 0; col < 3; col++) this.drawChair(ctx, 86 + col * 70, 730);
+
+    // 6. GAMING ROOM (Row 4 Right)
+    ctx.fillStyle = '#282236';
+    ctx.fillRect(344, 684, 234, 96);
+    ctx.fillStyle = '#2d2842';
+    ctx.beginPath(); ctx.roundRect(364, 692, 194, 26, 6); ctx.fill();
+    ctx.strokeStyle = '#ec4899'; ctx.lineWidth = 1; ctx.stroke();
+    const tvHue = (t * 75) % 360;
+    ctx.fillStyle = '#090b16';
+    ctx.fillRect(386, 774, 150, 10);
+    ctx.fillStyle = `hsla(${tvHue}, 85%, 62%, 0.82)`;
+    ctx.fillRect(390, 776, 142, 6);
+
+    // 7. DINING & PANTRY (Row 5 Left)
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(30, 840, 30, 44);
+    ctx.fillStyle = '#2e3342';
+    ctx.fillRect(70, 840, 250, 26);
+    this.drawWoodFurniture(ctx, 84, 892, 224, 30, true);
+    for (let s = 0; s < 4; s++) {
+      ctx.fillStyle = '#5c3a21';
+      ctx.beginPath(); ctx.arc(110 + s * 60, 932, 8, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 8. SERVER & COMMS (Row 5 Right)
+    this.drawServerRack(ctx, 542, 840, t + 2.0);
+    this.drawWoodFurniture(ctx, 404, 886, 108, 28, true);
+    this.drawMonitor(ctx, 418, 890, 32, 10, this.runningIds.has('messenger') ? '#fbbf24' : '#c084fc');
+    this.drawMonitor(ctx, 460, 890, 32, 10, this.runningIds.has('messenger') ? '#fbbf24' : '#38e8ff');
+    this.drawChair(ctx, 458, 924);
+
+    // Clean floor sparkles
+    this.cleanSparkles = this.cleanSparkles.filter((sp) => performance.now() - sp.born < 1800);
+    for (const sp of this.cleanSparkles) {
+      const a = 1 - (performance.now() - sp.born) / 1800;
+      ctx.fillStyle = `rgba(125, 249, 255, ${(a * 0.7).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, 2.2 * a, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
   // --- Realistic Architectural Drawing ---
@@ -961,11 +1261,16 @@ export class VisualOffice {
 
     // 0. Update Boss (primarily in Boss Suite, occasionally checks Command Center)
     if (!this.stepPath(this.boss, inMeeting ? 2.4 : 0.95) && !inMeeting && now > this.boss.nextPatrol) {
-      const bSpots = [
-        { room: 'executive', x: 842, y: 68, f: Math.PI / 2, b: 'In Command' },
-        { room: 'executive', x: 842, y: 68, f: Math.PI / 2, b: 'Reviewing Plans' },
-        { room: 'command', x: 800, y: 342, f: -Math.PI / 2, b: 'Inspecting Ops' }
-      ];
+      const bSpots = this.isPortrait
+        ? [
+            { room: 'executive', x: 131, y: 66, f: Math.PI / 2, b: 'In Command' },
+            { room: 'command', x: 310, y: 486, f: -Math.PI / 2, b: 'Inspecting Ops' }
+          ]
+        : [
+            { room: 'executive', x: 842, y: 68, f: Math.PI / 2, b: 'In Command' },
+            { room: 'executive', x: 842, y: 68, f: Math.PI / 2, b: 'Reviewing Plans' },
+            { room: 'command', x: 800, y: 342, f: -Math.PI / 2, b: 'Inspecting Ops' }
+          ];
       const bp = bSpots[Math.floor(Math.random() * bSpots.length)];
       this.sendActorTo(this.boss, bp.room, bp.x, bp.y, bp.f);
       this.boss.bubble = bp.b;
@@ -975,12 +1280,19 @@ export class VisualOffice {
     // 1. Update AI Manager (actively facilitates all departments & tracks task completion)
     if (!this.stepPath(this.manager, inMeeting ? 2.4 : 1.05) && !inMeeting && now > this.manager.nextPatrol) {
       const activeRunCount = this.runningIds.size;
-      const spots = [
-        { room: 'workstation', x: 274, y: 356, f: -Math.PI / 2, b: activeRunCount ? `Facilitating (${activeRunCount})` : 'Checking Studio' },
-        { room: 'command', x: 752, y: 342, f: -Math.PI / 2, b: activeRunCount ? `Monitoring (${activeRunCount})` : 'Verifying Done' },
-        { room: 'server', x: 868, y: 618, f: 0, b: 'Checking Comms' },
-        { room: 'executive', x: 816, y: 148, f: -Math.PI / 2, b: 'Reporting to Boss' }
-      ];
+      const spots = this.isPortrait
+        ? [
+            { room: 'workstation', x: 310, y: 304, f: -Math.PI / 2, b: activeRunCount ? `Facilitating (${activeRunCount})` : 'Checking Studio' },
+            { room: 'command', x: 310, y: 486, f: -Math.PI / 2, b: activeRunCount ? `Monitoring (${activeRunCount})` : 'Verifying Done' },
+            { room: 'server', x: 458, y: 874, f: 0, b: 'Checking Comms' },
+            { room: 'executive', x: 104, y: 138, f: -Math.PI / 2, b: 'Reporting to Boss' }
+          ]
+        : [
+            { room: 'workstation', x: 274, y: 356, f: -Math.PI / 2, b: activeRunCount ? `Facilitating (${activeRunCount})` : 'Checking Studio' },
+            { room: 'command', x: 752, y: 342, f: -Math.PI / 2, b: activeRunCount ? `Monitoring (${activeRunCount})` : 'Verifying Done' },
+            { room: 'server', x: 868, y: 618, f: 0, b: 'Checking Comms' },
+            { room: 'executive', x: 816, y: 148, f: -Math.PI / 2, b: 'Reporting to Boss' }
+          ];
       const pick = spots[Math.floor(Math.random() * spots.length)];
       this.sendActorTo(this.manager, pick.room, pick.x, pick.y, pick.f);
       this.manager.bubble = pick.b;
@@ -993,14 +1305,23 @@ export class VisualOffice {
       this.cleanSparkles.push({ x: this.janitor.x, y: this.janitor.y, born: now });
     }
     if (!janitorMoving && now > this.janitor.nextPatrol) {
-      const stops = [
-        { room: 'pantry', x: 374, y: 552, duty: 'Wiping Dining & Pantry counters and restocking cups' },
-        { room: 'lounge', x: 148, y: 576, duty: 'Tidying Gaming Room controllers & sweeping floor' },
-        { room: 'briefing', x: 132, y: 174, duty: 'Dusting Watching Room theater seats & projector lens' },
-        { room: 'meeting', x: 470, y: 178, duty: 'Polishing Meeting Room walnut table for next sync' },
-        { room: 'command', x: 618, y: 420, duty: 'Sanitizing Command Center consoles & server vents' },
-        { room: 'workstation', x: 274, y: 424, duty: 'Vacuuming Content & Video Studio editing bays' }
-      ];
+      const stops = this.isPortrait
+        ? [
+            { room: 'pantry', x: 182, y: 874, duty: 'Wiping Dining & Pantry counters and restocking cups' },
+            { room: 'lounge', x: 461, y: 748, duty: 'Tidying Gaming Room controllers & sweeping floor' },
+            { room: 'briefing', x: 159, y: 760, duty: 'Dusting Watching Room theater seats & projector lens' },
+            { room: 'meeting', x: 434, y: 156, duty: 'Polishing Meeting Room walnut table for next sync' },
+            { room: 'command', x: 112, y: 550, duty: 'Sanitizing Command Center consoles & server vents' },
+            { room: 'workstation', x: 310, y: 356, duty: 'Vacuuming Content & Video Studio editing bays' }
+          ]
+        : [
+            { room: 'pantry', x: 374, y: 552, duty: 'Wiping Dining & Pantry counters and restocking cups' },
+            { room: 'lounge', x: 148, y: 576, duty: 'Tidying Gaming Room controllers & sweeping floor' },
+            { room: 'briefing', x: 132, y: 174, duty: 'Dusting Watching Room theater seats & projector lens' },
+            { room: 'meeting', x: 470, y: 178, duty: 'Polishing Meeting Room walnut table for next sync' },
+            { room: 'command', x: 618, y: 420, duty: 'Sanitizing Command Center consoles & server vents' },
+            { room: 'workstation', x: 274, y: 424, duty: 'Vacuuming Content & Video Studio editing bays' }
+          ];
       const stop = stops[this.janitor.patrolIdx % stops.length];
       const nextStop = stops[(this.janitor.patrolIdx + 1) % stops.length];
       this.janitor.patrolIdx++;
@@ -1024,10 +1345,12 @@ export class VisualOffice {
     }
 
     // 4. Update all 10 Specialists
+    const activeStations = this.isPortrait ? P_AGENT_STATIONS : AGENT_STATIONS;
+    const activeHangouts = this.isPortrait ? P_HANGOUTS : HANGOUTS;
     for (const a of this.agents) {
       const actor = this.actors.get(a.id);
       if (!actor) continue;
-      const desk = AGENT_STATIONS[a.id] || { room: 'workstation', x: 250, y: 340, facing: -Math.PI / 2 };
+      const desk = activeStations[a.id] || { room: 'workstation', x: 250, y: 340, facing: -Math.PI / 2 };
       const isRun = this.runningIds.has(a.id);
 
       if (!this.stepPath(actor, inMeeting || isRun ? 2.5 : 1.05) && !inMeeting) {
@@ -1039,12 +1362,11 @@ export class VisualOffice {
         } else if (!a.is_enabled) {
           actor.activity = 'Break';
           if (actor.room !== 'lounge') {
-            this.sendActorTo(actor, 'lounge', 82 + (actor.phase * 15) % 85, 552, Math.PI / 2);
+            this.sendActorTo(actor, 'lounge', this.isPortrait ? 460 : 82 + (actor.phase * 15) % 85, this.isPortrait ? 706 : 552, Math.PI / 2);
           }
         } else if (now > actor.nextWander) {
-          // Idle agents spend most of their break time Gaming, Watching, or Eating!
           if (Math.random() < 0.72) {
-            const spot = HANGOUTS[Math.floor(Math.random() * HANGOUTS.length)];
+            const spot = activeHangouts[Math.floor(Math.random() * activeHangouts.length)];
             actor.activity = spot.activity;
             this.sendActorTo(actor, spot.room, spot.x, spot.y, spot.facing);
           } else {
@@ -1059,7 +1381,8 @@ export class VisualOffice {
     // Always reset transform matrix every frame so the Office can NEVER zoom or drift
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     try {
-      this.drawFloorPlan(ctx, t);
+      if (this.isPortrait) this.drawPortraitFloorPlan(ctx, t);
+      else this.drawFloorPlan(ctx, t);
       this.drawCoffeeRover(ctx, t);
 
       // Draw Boss, Manager, Janitor, and all 10 Specialists sorted by Y
