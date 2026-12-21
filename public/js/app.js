@@ -769,7 +769,6 @@ function renderSettingsModal() {
   });
 
   // 5. Special Instructions
-  $('alwaysEnglishToggle').checked = Boolean(settings.always_english);
   $('specialInstructionsInput').value = settings.ai_special_instructions || '';
 }
 
@@ -1196,7 +1195,6 @@ $('rulesForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     const res = await api.updateSettings({
-      always_english: $('alwaysEnglishToggle').checked,
       ai_special_instructions: $('specialInstructionsInput').value.trim()
     });
     applyState(res.state);
