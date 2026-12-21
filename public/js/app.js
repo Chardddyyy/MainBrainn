@@ -683,11 +683,23 @@ function switchSettingsTab(tabName) {
   });
 }
 
+function updateAvatarBadge(profile) {
+  const el = $('avatarInitials');
+  if (!el) return;
+  if (profile?.name) {
+    const parts = profile.name.trim().split(/\s+/);
+    const initials = (parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '');
+    el.textContent = initials.toUpperCase() || 'U';
+    $('settingsBtn')?.setAttribute('title', `${profile.name} — Open Settings`);
+  }
+}
+
 function applyState(state) {
   appState = state;
   renderSummaries();
   office.render(state.agents, runningAgents);
   applyTheme(state.settings?.theme || 'dark');
+  updateAvatarBadge(state.profile);
   if ($('settingsModal') && !$('settingsModal').hidden) {
     renderSettingsModal();
   }

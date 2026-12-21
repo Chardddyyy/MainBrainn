@@ -1089,24 +1089,60 @@ button {
   color: #fff;
 }
 
-/* --- Settings Gear Icon & Clean Modal --- */
-.nav-icon-btn {
+/* --- Lower-Left Floating Avatar Button & Clean Settings Modal --- */
+.avatar-fab {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 45;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card-bg);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-muted);
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  color: var(--ink);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.nav-icon-btn:hover {
-  color: var(--ink);
-  border-color: var(--line-strong);
-  background: var(--surface-hover);
+.avatar-fab:hover {
+  transform: translateY(-2px);
+  border-color: var(--violet);
+  box-shadow: 0 14px 36px rgba(139, 92, 246, 0.35);
+}
+
+.avatar-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--blue), var(--violet), var(--magenta));
+  color: #fff;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 820px) {
+  .avatar-fab {
+    left: 14px;
+    bottom: 78px;
+    width: 40px;
+    height: 40px;
+  }
+  .avatar-circle {
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+  }
 }
 
 .settings-backdrop {
