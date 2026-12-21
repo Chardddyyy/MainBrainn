@@ -549,6 +549,30 @@ button {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
+.office-zoom-back {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 24;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 12, 20, 0.88);
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.office-zoom-back:hover {
+  border-color: var(--violet);
+}
+
+.office-zoom-back[hidden] {
+  display: none;
+}
+
 /* Floating Office Inspector Panel (opens when clicking Boss or any Agent) */
 .office-inspector {
   position: absolute;

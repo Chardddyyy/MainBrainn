@@ -104,10 +104,46 @@ let popupHideTimer = null;
 // Initialize Global 3D Pink Particle Background + Compact Home Voice Orb
 const orb = new VoiceOrb3D($('orb3dContainer'));
 
-// Initialize Realistic Visual AI Office on Office Page (click Boss, Manager, Janitor, or any Agent to inspect!)
+// Initialize Realistic Visual AI Office on Office Page (click any room to zoom in; click any staff to inspect!)
 const office = new VisualOffice($('officeCanvas'), {
   onSelectAgent: (entityId) => openOfficeInspector(entityId)
 });
+office.onZoomChange = (roomId, roomLabel) => {
+  const btn = $('officeResetZoomBtn');
+  if (!btn) return;
+  if (roomId) {
+    btn.textContent = `← Full Office · ${roomLabel}`;
+    btn.hidden = false;
+  } else {
+    btn.hidden = true;
+  }
+};
+
+// Maps connected MCP platforms to the AI specialists HR hires into the Office
+const MCP_TO_AGENTS = {
+  gmail: ['email'],
+  gcalendar: ['gcal'],
+  fb_page: ['fbpage', 'fbreels'],
+  messenger: ['messenger'],
+  tiktok: ['tiktok', 'affil'],
+  discord: ['discord'],
+  zapier: ['anim2d', 'gta6']
+};
+
+let lastHiredAgentIds = null;
+
+function getHiredAgents(state) {
+  if (!state) return [];
+  // Guest accounts with no sign-in have only core staff (Boss, AI Manager, HR, Janitor, Coffee Rover)
+  if (!state.profile) return [];
+  const hiredSet = new Set();
+  for (const mcp of state.mcpConnections || []) {
+    if (mcp.status === 'connected') {
+      for (const id of MCP_TO_AGENTS[mcp.id] || []) hiredSet.add(id);
+    }
+  }
+  return (state.agents || []).filter((a) => hiredSet.has(a.id));
+}
 
 // Initialize Always-On Wake-Word + Universal Voice Engine ("MainBrain", "Hey Brain", "Hi Brain")
 const voice = new VoiceEngine({
@@ -158,7 +194,7 @@ const voice = new VoiceEngine({
         });
         const names = res.triggeredAgents.map((id) => getAgent(id)?.short_name || id);
         showPopupCircle('Working', names, res.reply);
-        office.render(appState?.agents || [], runningAgents);
+        office.render(getHiredAgents(appState), runningAgents);
 
         setTimeout(() => {
           res.triggeredAgents.forEach((id) => {
@@ -166,7 +202,7 @@ const voice = new VoiceEngine({
             const a = getAgent(id);
             office.setAgentBubble(id, a ? a.sample_result.split('.')[0] : 'Done!', 6500);
           });
-          office.render(appState?.agents || [], runningAgents);
+          office.render(getHiredAgents(appState), runningAgents);
           schedulePopupHide(2600);
         }, 1600);
       } else if (res.reply) {
@@ -408,6 +444,46 @@ function openOfficeInspector(entityId, pendingAction = null) {
         : `All ${agents.length} agents monitored · ${completedCount} completed, ${waiting.length} waiting on creators.`,
       details: agentRows,
       extraActionHtml: '<button type="button" class="send-btn" data-office-facilitate-all="1">Call Team Check-In</button>'
+    });
+  }
+
+  if (entityId === 'hr') {
+    const hired = getHiredAgents(appState);
+    const totalPossible = (appState.agents || []).length;
+    const onboardingList = [...office.onboardingUntil.entries()]
+      .filter(([, until]) => until > performance.now())
+      .map(([id, until]) => {
+        const a = getAgent(id);
+        const secs = Math.max(1, Math.ceil((until - performance.now()) / 1000));
+        return {
+          who: a?.short_name || id,
+          time: `${secs}s left`,
+          text: 'Completing 30-second HR onboarding before walking to assigned desk.'
+        };
+      });
+    const details = [
+      ...onboardingList,
+      {
+        who: 'Hiring Policy',
+        time: `${hired.length}/${totalPossible} Hired`,
+        text: hired.length
+          ? `Active team hired via connected MCPs: ${hired.map((a) => a.short_name).join(', ')}.`
+          : 'No platform MCPs connected yet. Connect Gmail, Calendar, Facebook, Messenger, TikTok, or Discord to hire specialists!'
+      },
+      {
+        who: 'Core Staff',
+        time: 'Always On',
+        text: 'Boss, AI Manager, HR Director, Office Janitor, and Coffee Rover keep the office running at all times.'
+      }
+    ];
+    return setPanel({
+      role: `Human Resources · ${office.getRoomLabel('executive')}`,
+      name: 'HR Director',
+      headline: onboardingList.length
+        ? `Currently onboarding ${onboardingList.length} newly hired agent${onboardingList.length > 1 ? 's' : ''} (30s briefing).`
+        : `${hired.length} of ${totalPossible} specialists hired based on your connected MCP platforms.`,
+      details,
+      extraActionHtml: '<button type="button" class="send-btn" data-open-mcp-hire="1">Hire via Connect Apps (MCP)</button>'
     });
   }
 
@@ -822,7 +898,20 @@ function updateAvatarBadge(profile, settings) {
 function applyState(state) {
   appState = state;
   renderSummaries();
-  office.render(state.agents, runningAgents);
+
+  const hiredAgents = getHiredAgents(state);
+  const hiredIds = new Set(hiredAgents.map((a) => a.id));
+  if (lastHiredAgentIds !== null) {
+    const newlyHired = [...hiredIds].filter((id) => !lastHiredAgentIds.has(id));
+    if (newlyHired.length) {
+      office.onboardNewAgents(newlyHired, 30000);
+      const names = newlyHired.map((id) => getAgent(id)?.short_name || id).join(', ');
+      notifyDevice('HR Hired New Agent', `${names} will stay with HR for 30 seconds before heading to work.`);
+    }
+  }
+  lastHiredAgentIds = hiredIds;
+
+  office.render(hiredAgents, runningAgents);
   applyTheme(state.settings?.theme || 'dark');
   updateAvatarBadge(state.profile, state.settings);
   if ($('settingsModal') && !$('settingsModal').hidden) {
@@ -868,7 +957,7 @@ async function handleCommand(text) {
       });
       const names = res.triggeredAgents.map((id) => getAgent(id)?.short_name || id);
       showPopupCircle('Working', names, res.reply);
-      office.render(appState?.agents || [], runningAgents);
+      office.render(getHiredAgents(appState), runningAgents);
 
       setTimeout(() => {
         res.triggeredAgents.forEach((id) => {
@@ -876,7 +965,7 @@ async function handleCommand(text) {
           const a = getAgent(id);
           office.setAgentBubble(id, a ? a.sample_result.split('.')[0] : 'Done!', 6500);
         });
-        office.render(appState?.agents || [], runningAgents);
+        office.render(getHiredAgents(appState), runningAgents);
         schedulePopupHide(2600);
       }, 1600);
     } else {
@@ -908,7 +997,7 @@ async function handleRunAgent(agentId, customTask = '') {
   orb.pulseBurst();
   office.setBossBubble(customTask ? `Task -> ${agent?.short_name || agentId}` : `Assigned ${agent?.short_name || agentId}`);
   office.setAgentBubble(agentId, customTask ? customTask.slice(0, 18) : 'Working...', 99999);
-  office.render(appState?.agents || [], runningAgents);
+  office.render(getHiredAgents(appState), runningAgents);
 
   try {
     const res = await api.runAgent(agentId, customTask);
@@ -926,7 +1015,7 @@ async function handleRunAgent(agentId, customTask = '') {
   } catch (err) {
     runningAgents.delete(agentId);
     if (err.data?.state) applyState(err.data.state);
-    office.render(appState?.agents || [], runningAgents);
+    office.render(getHiredAgents(appState), runningAgents);
     if (err.data?.blocked) {
       office.setAgentBubble(agentId, 'Waiting for creator!', 5500);
       office.setBossBubble('Creator must finish first');
@@ -956,6 +1045,8 @@ $('homeApprovalCard')?.addEventListener('submit', (e) => {
   e.preventDefault();
   approveAndSendHomeEmail();
 });
+
+$('officeResetZoomBtn')?.addEventListener('click', () => office.resetZoom());
 
 $('oiClose')?.addEventListener('click', () => {
   if ($('officeInspector')) $('officeInspector').hidden = true;
@@ -1276,8 +1367,9 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if ($('termsModal') && !$('termsModal').hidden) { closeTermsModal(); return; }
-    if ($('settingsModal') && !$('settingsModal').hidden) closeSettingsModal();
-    if ($('officeInspector') && !$('officeInspector').hidden) $('officeInspector').hidden = true;
+    if ($('settingsModal') && !$('settingsModal').hidden) { closeSettingsModal(); return; }
+    if ($('officeInspector') && !$('officeInspector').hidden) { $('officeInspector').hidden = true; return; }
+    if (office.focusedRoomId) office.resetZoom();
   }
 });
 
@@ -1323,6 +1415,12 @@ document.addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-open-mcp-hire]')) {
+    if ($('officeInspector')) $('officeInspector').hidden = true;
+    openSettingsModal(appState?.profile ? 'mcp' : 'account');
+    return;
+  }
+
   const runBtn = e.target.closest('[data-office-run-now]');
   if (runBtn) {
     if ($('officeInspector')) $('officeInspector').hidden = true;

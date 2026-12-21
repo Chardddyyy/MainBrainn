@@ -252,10 +252,17 @@ export class VisualOffice {
     this.meetingUntil = 0;
     this.meetingTopic = '';
     this.cleanSparkles = [];
+    this.onboardingUntil = new Map(); // agentId -> timestamp (30s at HR desk before heading to desk)
+
+    // Smooth Room-Focus Camera Zoom (click any room to zoom in; click Full Office or Esc to reset)
+    this.focusedRoomId = null;
+    this.camera = { x: 0, y: 0, zoom: 1 };
+    this.targetCamera = { x: 0, y: 0, zoom: 1 };
+    this.onZoomChange = null;
 
     this.actors = new Map();
 
-    // Living Leadership & Support Staff: Boss, AI Manager, Janitor, and Coffee Rover
+    // Living Core Staff (always present even with 0 MCPs): Boss, AI Manager, HR Director, Janitor, Coffee Rover
     this.boss = {
       name: 'Boss',
       x: 842, y: 68, room: 'executive', targetRoom: 'executive',
@@ -268,6 +275,13 @@ export class VisualOffice {
       x: 816, y: 148, room: 'executive', targetRoom: 'executive',
       path: [], facing: -Math.PI / 2, finalFacing: -Math.PI / 2,
       nextPatrol: performance.now() + 8000, bubble: 'Overseeing Ops'
+    };
+
+    this.hr = {
+      name: 'HR Director',
+      x: 896, y: 148, room: 'executive', targetRoom: 'executive',
+      path: [], facing: -Math.PI / 2, finalFacing: -Math.PI / 2,
+      bubble: 'Ready to Hire'
     };
 
     this.janitor = {
@@ -316,9 +330,11 @@ export class VisualOffice {
     this.canvas.height = h * this.dpr;
 
     // Snap staff & rover cleanly into the active layout coordinates
+    this.resetZoom();
     if (this.isPortrait) {
       this.boss.x = 131; this.boss.y = 66; this.boss.room = 'executive'; this.boss.path = [];
-      this.manager.x = 104; this.manager.y = 138; this.manager.room = 'executive'; this.manager.path = [];
+      this.manager.x = 92; this.manager.y = 138; this.manager.room = 'executive'; this.manager.path = [];
+      this.hr.x = 172; this.hr.y = 138; this.hr.room = 'executive'; this.hr.path = [];
       this.janitor.x = 310; this.janitor.y = 199; this.janitor.room = 'pantry'; this.janitor.path = [];
       this.roverRoute = [
         { x: 182, y: 808 }, { x: 310, y: 808 }, { x: 310, y: 639 },
@@ -328,7 +344,8 @@ export class VisualOffice {
       this.rover = { x: 182, y: 808, idx: 1, facing: 0 };
     } else {
       this.boss.x = 842; this.boss.y = 68; this.boss.room = 'executive'; this.boss.path = [];
-      this.manager.x = 816; this.manager.y = 148; this.manager.room = 'executive'; this.manager.path = [];
+      this.manager.x = 804; this.manager.y = 148; this.manager.room = 'executive'; this.manager.path = [];
+      this.hr.x = 892; this.hr.y = 148; this.hr.room = 'executive'; this.hr.path = [];
       this.janitor.x = 524; this.janitor.y = 232; this.janitor.room = 'pantry'; this.janitor.path = [];
       this.roverRoute = [
         { x: 374, y: 478 }, { x: 524, y: 478 }, { x: 524, y: 356 },
@@ -359,8 +376,89 @@ export class VisualOffice {
     });
   }
 
+  focusRoom(roomId) {
+    const rooms = this.isPortrait ? P_ROOMS : ROOMS;
+    const r = rooms[roomId];
+    if (!r) {
+      this.resetZoom();
+      return;
+    }
+    const { w, h } = this.getDims();
+    const pad = 28;
+    const zoom = Math.min(w / (r.w + pad * 2), h / (r.h + pad * 2), 2.8);
+    const viewW = w / zoom;
+    const viewH = h / zoom;
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    this.focusedRoomId = roomId;
+    this.targetCamera = {
+      zoom,
+      x: Math.max(0, Math.min(w - viewW, cx - viewW / 2)),
+      y: Math.max(0, Math.min(h - viewH, cy - viewH / 2))
+    };
+    if (this.onZoomChange) this.onZoomChange(roomId, r.label);
+  }
+
+  resetZoom() {
+    this.focusedRoomId = null;
+    this.targetCamera = { x: 0, y: 0, zoom: 1 };
+    if (this.onZoomChange) this.onZoomChange(null, null);
+  }
+
+  findRoomAt(mx, my) {
+    const rooms = this.isPortrait ? P_ROOMS : ROOMS;
+    for (const [id, r] of Object.entries(rooms)) {
+      if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) {
+        return id;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Called when a user connects a new MCP platform:
+   * HR hires the newly unlocked agents and keeps them at the HR Desk for 30 seconds
+   * before they walk through the doors to their workstations!
+   */
+  onboardNewAgents(agentIds = [], durationMs = 30000) {
+    if (!agentIds.length) return;
+    const until = performance.now() + durationMs;
+    const hrSpot = this.isPortrait ? { x: 172, y: 146 } : { x: 892, y: 154 };
+    this.hr.bubble = `Hiring (${agentIds.length})`;
+
+    agentIds.forEach((id, idx) => {
+      this.onboardingUntil.set(id, until);
+      const offsetX = (idx % 2 === 0 ? -24 : 24) + (idx > 1 ? 14 : 0);
+      const startX = hrSpot.x + offsetX;
+      const startY = hrSpot.y + 16;
+      const existing = this.actors.get(id);
+      if (existing) {
+        existing.x = startX;
+        existing.y = startY;
+        existing.room = 'executive';
+        existing.targetRoom = 'executive';
+        existing.path = [];
+        existing.facing = -Math.PI / 2;
+        existing.activity = 'HR Onboarding';
+      } else {
+        this.actors.set(id, {
+          x: startX,
+          y: startY,
+          room: 'executive',
+          targetRoom: 'executive',
+          path: [],
+          facing: -Math.PI / 2,
+          finalFacing: -Math.PI / 2,
+          activity: 'HR Onboarding',
+          nextWander: until + 6000,
+          phase: idx * 0.9
+        });
+      }
+    });
+  }
+
   bindEvents() {
-    // Exact 1:1 upright coordinate mapping for both Desktop (1120x680) and Mobile Portrait (620x980)
+    // Exact 1:1 coordinate mapping accounting for both layout dimensions AND active room zoom camera
     const getPos = (e) => {
       const rect = this.canvas.getBoundingClientRect();
       const { w, h } = this.getDims();
@@ -369,17 +467,20 @@ export class VisualOffice {
       const drawH = h * scale;
       const offsetX = (rect.width - drawW) / 2;
       const offsetY = (rect.height - drawH) / 2;
+      const canvasX = (e.clientX - rect.left - offsetX) / scale;
+      const canvasY = (e.clientY - rect.top - offsetY) / scale;
       return {
-        x: (e.clientX - rect.left - offsetX) / scale,
-        y: (e.clientY - rect.top - offsetY) / scale
+        x: canvasX / this.camera.zoom + this.camera.x,
+        y: canvasY / this.camera.zoom + this.camera.y
       };
     };
 
     this.canvas.addEventListener('mousemove', (e) => {
       const p = getPos(e);
       const hit = this.hitTest(p.x, p.y);
+      const roomHit = !hit ? this.findRoomAt(p.x, p.y) : null;
       this.hoveredId = hit;
-      this.canvas.style.cursor = hit ? 'pointer' : 'default';
+      this.canvas.style.cursor = hit || roomHit ? 'pointer' : 'default';
     });
 
     this.canvas.addEventListener('mouseleave', () => {
@@ -390,7 +491,18 @@ export class VisualOffice {
     this.canvas.addEventListener('click', (e) => {
       const p = getPos(e);
       const hit = this.hitTest(p.x, p.y);
-      if (this.onSelectAgent) this.onSelectAgent(hit);
+      if (hit) {
+        if (this.onSelectAgent) this.onSelectAgent(hit);
+        return;
+      }
+      // Clicked empty space: close any open inspector and zoom into the clicked room (or zoom out if clicking corridor)
+      if (this.onSelectAgent) this.onSelectAgent(null);
+      const roomHit = this.findRoomAt(p.x, p.y);
+      if (roomHit && roomHit !== this.focusedRoomId) {
+        this.focusRoom(roomHit);
+      } else if (!roomHit && this.focusedRoomId) {
+        this.resetZoom();
+      }
     });
   }
 
@@ -398,6 +510,7 @@ export class VisualOffice {
     const candidates = [
       { id: 'boss', x: this.boss.x, y: this.boss.y },
       { id: 'manager', x: this.manager.x, y: this.manager.y },
+      { id: 'hr', x: this.hr.x, y: this.hr.y },
       { id: 'janitor', x: this.janitor.x, y: this.janitor.y },
       { id: 'rover', x: this.rover.x, y: this.rover.y }
     ];
@@ -406,9 +519,9 @@ export class VisualOffice {
       if (actor) candidates.push({ id: a.id, x: actor.x, y: actor.y });
     }
 
-    // Pick the closest character within a generous 34px radius (covers avatar, tag & name label)
+    // Pick the closest character within radius (scales nicely when zoomed in)
     let bestId = null;
-    let bestDist = 34;
+    let bestDist = 34 / Math.max(1, this.camera.zoom * 0.75);
     for (const c of candidates) {
       const d = Math.hypot(mx - c.x, my - c.y);
       if (d < bestDist) {
@@ -420,7 +533,8 @@ export class VisualOffice {
   }
 
   getRoomLabel(roomId) {
-    return ROOMS[roomId]?.label || 'CENTRAL CORRIDOR';
+    const rooms = this.isPortrait ? P_ROOMS : ROOMS;
+    return rooms[roomId]?.label || 'CENTRAL CORRIDOR';
   }
 
   setBossBubble(text) {
@@ -1344,14 +1458,30 @@ export class VisualOffice {
       this.rover.facing = Math.atan2(rdy, rdx);
     }
 
-    // 4. Update all 10 Specialists
+    // 4. Update all hired Specialists (respecting 30-second HR onboarding before proceeding to desk!)
     const activeStations = this.isPortrait ? P_AGENT_STATIONS : AGENT_STATIONS;
     const activeHangouts = this.isPortrait ? P_HANGOUTS : HANGOUTS;
+    let onboardingActiveCount = 0;
+
     for (const a of this.agents) {
       const actor = this.actors.get(a.id);
       if (!actor) continue;
       const desk = activeStations[a.id] || { room: 'workstation', x: 250, y: 340, facing: -Math.PI / 2 };
       const isRun = this.runningIds.has(a.id);
+      const onboardEnd = this.onboardingUntil.get(a.id) || 0;
+
+      if (onboardEnd > now) {
+        onboardingActiveCount++;
+        actor.activity = 'HR Onboarding';
+        continue;
+      } else if (onboardEnd > 0) {
+        // 30-second HR onboarding just finished -> walk cleanly through doors to assigned workstation!
+        this.onboardingUntil.delete(a.id);
+        actor.activity = null;
+        this.sendActorTo(actor, desk.room, desk.x, desk.y, desk.facing);
+        this.setAgentBubble(a.id, 'Starting Work!', 5000);
+        continue;
+      }
 
       if (!this.stepPath(actor, inMeeting || isRun ? 2.5 : 1.05) && !inMeeting) {
         if (isRun) {
@@ -1378,8 +1508,29 @@ export class VisualOffice {
       }
     }
 
-    // Always reset transform matrix every frame so the Office can NEVER zoom or drift
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.hr.bubble = onboardingActiveCount
+      ? `Onboarding (${onboardingActiveCount})`
+      : this.agents.length
+        ? `Hired: ${this.agents.length}`
+        : 'Ready to Hire';
+
+    // Smooth camera interpolation for Room-Focus Zoom (always reset transform per frame -> zero drift!)
+    const lerp = 0.14;
+    this.camera.zoom += (this.targetCamera.zoom - this.camera.zoom) * lerp;
+    this.camera.x += (this.targetCamera.x - this.camera.x) * lerp;
+    this.camera.y += (this.targetCamera.y - this.camera.y) * lerp;
+
+    const { w: curW, h: curH } = this.getDims();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, curW * this.dpr, curH * this.dpr);
+    ctx.setTransform(
+      this.dpr * this.camera.zoom,
+      0,
+      0,
+      this.dpr * this.camera.zoom,
+      -this.camera.x * this.dpr * this.camera.zoom,
+      -this.camera.y * this.dpr * this.camera.zoom
+    );
     try {
       if (this.isPortrait) this.drawPortraitFloorPlan(ctx, t);
       else this.drawFloorPlan(ctx, t);
@@ -1431,6 +1582,27 @@ export class VisualOffice {
       });
 
       drawList.push({
+        y: this.hr.y,
+        fn: () =>
+          this.drawPerson(
+            ctx,
+            {
+              x: this.hr.x,
+              y: this.hr.y,
+              facing: this.hr.facing,
+              walking: false,
+              phase: 0.9,
+              look: { hair: '#4a2c2a', skin: '#f0c4a8', jacket: '#1e3a5f', accent: '#38e8ff' },
+              label: 'HR Director',
+              tagText: this.hr.bubble,
+              tagColor: '#38e8ff',
+              isHighlight: this.hoveredId === 'hr' || onboardingActiveCount > 0
+            },
+            t
+          )
+      });
+
+      drawList.push({
         y: this.janitor.y,
         fn: () =>
           this.drawPerson(
@@ -1461,15 +1633,20 @@ export class VisualOffice {
         const bubble = this.bubbles.get(a.id);
         const look = SPECIALIST_LOOKS[a.id] || { hair: '#1e1b24', skin: '#e8bc9c', jacket: '#1f2937', accent: '#38e8ff' };
 
-        const tagText = isRun || bubble
-          ? (bubble || 'Working').slice(0, 18)
-          : isOff
-            ? 'Break'
-            : actor.path.length === 0 && actor.activity
-              ? actor.activity
-              : a.waiting_for_creators
-                ? 'Waiting'
-                : null;
+        const onboardLeft = this.onboardingUntil.has(a.id)
+          ? Math.max(1, Math.ceil((this.onboardingUntil.get(a.id) - now) / 1000))
+          : 0;
+        const tagText = onboardLeft
+          ? `HR Setup · ${onboardLeft}s`
+          : isRun || bubble
+            ? (bubble || 'Working').slice(0, 18)
+            : isOff
+              ? 'Break'
+              : actor.path.length === 0 && actor.activity
+                ? actor.activity
+                : a.waiting_for_creators
+                  ? 'Waiting'
+                  : null;
         const tagColor = isRun
           ? '#fbbf24'
           : isOff
