@@ -699,13 +699,30 @@ function hashPassword(password) {
 
 export function getActiveUser() {
   const activeId = parseInt(getSetting('active_user_id', '0'), 10);
-  let row = activeId
-    ? db.prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?').get(activeId)
-    : null;
-  if (!row) {
-    row = db.prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts ORDER BY id DESC LIMIT 1').get() || null;
+  if (!activeId) return null;
+  return db
+    .prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?')
+    .get(activeId) || null;
+}
+
+export function logoutActiveUser() {
+  setSetting('active_user_id', '0');
+  return true;
+}
+
+export function loginUserAccount({ email, password }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const row = db.prepare('SELECT * FROM user_accounts WHERE email = ?').get(cleanEmail);
+  if (!row) return null;
+  const [salt, storedHash] = String(row.password_hash || '').split(':');
+  if (!salt || !storedHash) return null;
+  const derived = crypto.scryptSync(String(password || ''), salt, 64);
+  const storedBuf = Buffer.from(storedHash, 'hex');
+  if (derived.length !== storedBuf.length || !crypto.timingSafeEqual(derived, storedBuf)) {
+    return null;
   }
-  return row;
+  setSetting('active_user_id', String(row.id));
+  return getActiveUser();
 }
 
 export function createUserAccount({

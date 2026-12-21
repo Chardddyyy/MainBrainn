@@ -7,14 +7,6 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const SUMMARY_COLORS = {
-  gmail: '#38e8ff',
-  gcalendar: '#60a5fa',
-  messenger: '#c084fc',
-  fb_notifications: '#f472b6',
-  fb_page: '#fbbf24'
-};
-
 let appState = null;
 const runningAgents = new Set();
 let pendingHomeEmail = null;
@@ -827,6 +819,7 @@ function renderSettingsModal() {
     if ($('dictConsentWrap')) $('dictConsentWrap').hidden = true;
     if ($('dictAgreeCheck')) $('dictAgreeCheck').required = false;
     $('accSubmitBtn').textContent = 'Save Profile';
+    if ($('logoutBtn')) $('logoutBtn').hidden = false;
   } else {
     $('accountStatusBanner').textContent = 'Guest mode can use AI, Office, Skills & Rules. Create an account below to unlock Connect Apps (MCP).';
     $('accPasswordWrap').hidden = false;
@@ -835,6 +828,7 @@ function renderSettingsModal() {
     if ($('dictConsentWrap')) $('dictConsentWrap').hidden = false;
     if ($('dictAgreeCheck')) $('dictAgreeCheck').required = true;
     $('accSubmitBtn').textContent = 'Create Account';
+    if ($('logoutBtn')) $('logoutBtn').hidden = true;
   }
 
   // 2. MCP Platforms — locked for Guest accounts until they sign in!
@@ -1349,6 +1343,16 @@ $('termsAgreeBtn')?.addEventListener('click', () => {
   showSettingsToast('Terms & Conditions and Privacy Policy accepted.');
 });
 
+$('logoutBtn')?.addEventListener('click', async () => {
+  try {
+    const res = await api.logoutAccount();
+    applyState(res.state);
+    showSettingsToast('Logged out — switched to Guest Mode.');
+  } catch (err) {
+    showSettingsToast(err.message || 'Could not log out.', true);
+  }
+});
+
 $('accountForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const password = $('accPassword').value;
@@ -1561,7 +1565,6 @@ async function boot() {
   } catch {
     // Ignore
   }
-  enableDeviceNotifications();
   const initial = window.location.hash.replace('#', '') || 'home';
   navigateTo(initial, false);
   try {

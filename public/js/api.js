@@ -44,6 +44,10 @@ export const api = {
     request('/api/account/create', { method: 'POST', body: JSON.stringify(payload) }),
   updateProfile: (payload) =>
     request('/api/account/profile', { method: 'PATCH', body: JSON.stringify(payload) }),
+  loginAccount: (payload) =>
+    request('/api/account/login', { method: 'POST', body: JSON.stringify(payload) }),
+  logoutAccount: () =>
+    request('/api/account/logout', { method: 'POST' }),
   updateMcp: (id, patch) =>
     request(`/api/mcp/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   addSkill: ({ name, description }) =>

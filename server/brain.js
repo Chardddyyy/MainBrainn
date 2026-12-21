@@ -228,9 +228,9 @@ export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audi
   const agents = getAgents();
   const projects = getProjects();
   const directives = buildAiDirectives();
-  const prompt = `Listen carefully to the user's speech (English or Filipino/Taglish accent) and return ONLY valid JSON with two keys:
-{"transcript":"exact verbatim spoken words — if Always-English mode is active, translate non-English speech cleanly into English, and format spoken email addresses with no spaces (e.g. 'richard belen at gmail dot com' -> 'richardbelen@gmail.com') (return empty string if silent or background noise only)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
-Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS). ${directives} You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any question directly, respectfully, and concisely.`;
+  const prompt = `You are a precision speech-to-text & intelligent AI assistant. Listen very carefully to the user's audio (English or Filipino/Taglish accent) and return ONLY valid JSON with two keys:
+{"transcript":"accurate, naturally punctuated, context-corrected English transcription of what the speaker meant — automatically fix phonetic mishearings using sentence context (for example, recognize common words like 'people', 'email', 'office', 'meeting', 'summary', 'calendar', 'Facebook', 'Messenger', 'TikTok', 'Discord', 'GTA 6', 'Aprosopo', and format spoken email addresses cleanly like 'name@gmail.com' with no spaces; return empty string ONLY if completely silent or pure noise)","reply":"concise natural reply in 1-2 short sentences, no markdown"}
+Context: You are Main Brain, a loyal, sharp, respectful AI assistant. ${directives} You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer directly, naturally, and concisely.`;
 
   const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
   for (const model of models) {
@@ -252,8 +252,8 @@ Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant
               }
             ],
             generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: 220,
+              temperature: 0.1,
+              maxOutputTokens: 240,
               responseMimeType: 'application/json'
             }
           })

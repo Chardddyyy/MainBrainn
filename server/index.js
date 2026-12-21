@@ -38,6 +38,8 @@ import {
   getActiveUser,
   createUserAccount,
   updateActiveUser,
+  loginUserAccount,
+  logoutActiveUser,
   updateMcpConnection,
   addAiSkill,
   toggleAiSkill,
@@ -435,6 +437,20 @@ const server = http.createServer(async (req, res) => {
       });
       if (!updated && body.avatar === undefined) return sendJson(res, 404, { error: 'Create an account first.' });
       return sendJson(res, 200, { profile: updated, state: getFullState() });
+    }
+
+    if (pathname === '/api/account/login' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const profile = loginUserAccount({ email: body.email, password: body.password });
+      if (!profile) return sendJson(res, 401, { error: 'Invalid email or password.' });
+      addLog('Main Brain', `Signed in as ${profile.name}.`, 'system');
+      return sendJson(res, 200, { profile, state: getFullState() });
+    }
+
+    if (pathname === '/api/account/logout' && method === 'POST') {
+      logoutActiveUser();
+      addLog('Main Brain', 'Signed out to Guest Mode.', 'system');
+      return sendJson(res, 200, { loggedOut: true, state: getFullState() });
     }
 
     // --- AI Knowledge Document Upload (PDF / DOC / DOCX / TXT / MD — scoped by category) ---

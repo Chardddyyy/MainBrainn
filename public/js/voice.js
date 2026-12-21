@@ -112,7 +112,7 @@ export class VoiceEngine {
   setupAudioCapture(stream) {
     const ctx = this.ensureAudioCtx();
     this.sampleRate = ctx.sampleRate || 48000;
-    this.maxPreRollSamples = Math.round(this.sampleRate * 0.65);
+    this.maxPreRollSamples = Math.round(this.sampleRate * 0.8);
 
     this.sourceNode = ctx.createMediaStreamSource(stream);
     this.processor = ctx.createScriptProcessor(2048, 1, 1);
@@ -189,7 +189,7 @@ export class VoiceEngine {
         return;
       }
 
-      const silenceLimitMs = this.currentClipMode === 'standby' ? 650 : 1050;
+      const silenceLimitMs = this.currentClipMode === 'standby' ? 650 : 1250;
       if (rms > continueThreshold) {
         this.heardSpeechInClip = true;
         this.silenceStart = 0;
@@ -345,7 +345,7 @@ export class VoiceEngine {
     const resampled = new Float32Array(outLen);
     let peak = 0;
 
-    // Anti-aliased box-filter resampling + 1-pole high-pass filter (removes room rumble/fan hum)
+    // Anti-aliased box-filter resampling + gentle DC blocker (preserves natural vocal warmth & clarity)
     let prevIn = 0;
     let prevOut = 0;
     for (let i = 0; i < outLen; i++) {
@@ -354,11 +354,11 @@ export class VoiceEngine {
       let sum = 0;
       for (let j = start; j < end; j++) sum += merged[j] - mean;
       const raw = sum / (end - start);
-      const hp = 0.96 * (prevOut + raw - prevIn);
+      const clean = 0.992 * (prevOut + raw - prevIn);
       prevIn = raw;
-      prevOut = hp;
-      resampled[i] = hp;
-      const abs = Math.abs(hp);
+      prevOut = clean;
+      resampled[i] = clean;
+      const abs = Math.abs(clean);
       if (abs > peak) peak = abs;
     }
 

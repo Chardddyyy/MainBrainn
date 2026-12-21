@@ -1444,6 +1444,17 @@ button {
   padding: 9px 18px;
 }
 
+.account-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.account-btn-row [hidden] {
+  display: none;
+}
+
 .mcp-list,
 .skills-list {
   display: flex;
