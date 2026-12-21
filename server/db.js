@@ -962,4 +962,55 @@ function safeJsonParse(str, fallback) {
   }
 }
 
+// --- Facebook Messenger Contacts (auto-learned from Aprosopo Page Messenger alerts) ---
+db.exec(`
+  CREATE TABLE IF NOT EXISTS messenger_contacts (
+    psid TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    last_message TEXT DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+`);
+
+export function upsertMessengerContact(psid, name, lastMessage = '') {
+  const cleanPsid = String(psid || '').trim();
+  const cleanName = String(name || '').trim();
+  if (!cleanPsid || !cleanName || cleanPsid === '234567890123456') return null;
+  db.prepare(`
+    INSERT INTO messenger_contacts (psid, name, last_message, updated_at)
+    VALUES (?, ?, ?, datetime('now', 'localtime'))
+    ON CONFLICT(psid) DO UPDATE SET
+      name = excluded.name,
+      last_message = CASE WHEN excluded.last_message != '' THEN excluded.last_message ELSE messenger_contacts.last_message END,
+      updated_at = datetime('now', 'localtime')
+  `).run(cleanPsid, cleanName, String(lastMessage || '').slice(0, 240));
+  return db.prepare('SELECT * FROM messenger_contacts WHERE psid = ?').get(cleanPsid);
+}
+
+export function getMessengerContacts() {
+  return db.prepare('SELECT * FROM messenger_contacts ORDER BY updated_at DESC').all();
+}
+
+export function findMessengerContactByName(text) {
+  const contacts = getMessengerContacts();
+  if (!contacts.length) return null;
+  const lower = String(text || '').toLowerCase();
+  // 1. Exact full name match inside prompt
+  for (const c of contacts) {
+    if (lower.includes(c.name.toLowerCase())) return c;
+  }
+  // 2. Partial first/last name match (at least 3 chars)
+  for (const c of contacts) {
+    const parts = c.name.toLowerCase().split(/\s+/).filter((p) => p.length >= 3);
+    if (parts.some((p) => lower.includes(p))) return c;
+  }
+  // 3. Fallback to most recent follower who messaged the page
+  return contacts[0];
+}
+
+// Seed known live Aprosopo follower contact if table is empty
+if (db.prepare('SELECT COUNT(*) AS c FROM messenger_contacts').get()?.c === 0) {
+  upsertMessengerContact('30590522627201370', 'John Paul Gonzaga', 'Hello');
+}
+
 seedOrUpgradeRoster();

@@ -46,7 +46,30 @@ function showHomeApprovalCard(draft) {
   const card = $('homeApprovalCard');
   if (!card || !draft) return;
   pendingHomeEmail = draft;
+  const roleEl = card.querySelector('.oi-role');
+  const titleEl = card.querySelector('.ha-title');
+  const submitBtn = card.querySelector('button[type="submit"]');
+  if (draft.type === 'send_messenger') {
+    if (roleEl) roleEl.textContent = 'Awaiting Your Approval · Facebook Page Messenger';
+    if (titleEl) titleEl.textContent = `Reply via Aprosopo Page`;
+    if (submitBtn) submitBtn.textContent = 'Approve & Send Message';
+    card.elements.to.type = 'text';
+    card.elements.to.value = draft.recipient_name || '';
+    card.elements.subject.required = false;
+    card.elements.subject.style.display = 'none';
+    card.elements.subject.value = 'Aprosopo Facebook Page';
+    card.elements.body.value = draft.text || '';
+    card.hidden = false;
+    notifyDevice('Approval Needed · FB Messenger', `Ready to message ${draft.recipient_name} via Aprosopo`);
+    return;
+  }
+  if (roleEl) roleEl.textContent = 'Awaiting Your Approval · Real Gmail';
+  if (titleEl) titleEl.textContent = 'Confirm Email';
+  if (submitBtn) submitBtn.textContent = 'Approve & Send Email';
+  card.elements.to.type = 'email';
   card.elements.to.value = draft.to || '';
+  card.elements.subject.required = true;
+  card.elements.subject.style.display = '';
   card.elements.subject.value = draft.subject || '';
   card.elements.body.value = draft.body || '';
   card.hidden = false;
@@ -62,12 +85,27 @@ function hideHomeApprovalCard() {
 async function approveAndSendHomeEmail() {
   const card = $('homeApprovalCard');
   if (!card || card.hidden) return;
+  const isMessenger = pendingHomeEmail?.type === 'send_messenger';
   const btn = card.querySelector('button[type="submit"]');
   if (btn) {
     btn.disabled = true;
     btn.textContent = 'Sending...';
   }
   try {
+    if (isMessenger) {
+      const recipient_id = pendingHomeEmail.recipient_id;
+      const recipient_name = card.elements.to.value.trim() || pendingHomeEmail.recipient_name;
+      const text = card.elements.body.value.trim();
+      const res = await api.sendRealMessenger({ recipient_id, recipient_name, text });
+      hideHomeApprovalCard();
+      applyState(res.state);
+      office.setAgentBubble('messenger', 'Reply Sent!', 7000);
+      office.setBossBubble('Messenger Sent!');
+      showPopupCircle('Message Sent', ['Messenger'], res.reply);
+      schedulePopupHide(4000);
+      notifyDevice('Main Brain · Messenger Sent', `Sent to ${recipient_name} via Aprosopo Page`);
+      return;
+    }
     const to = card.elements.to.value.trim();
     const subject = card.elements.subject.value.trim();
     const body = card.elements.body.value.trim();
@@ -81,12 +119,12 @@ async function approveAndSendHomeEmail() {
     notifyDevice('Main Brain · Email Sent', `Delivered to ${to}: "${subject}"`);
     voice.speak(res.reply);
   } catch (err) {
-    showPopupCircle('Notice', [], err.message || 'Could not send email.');
+    showPopupCircle('Notice', [], err.message || 'Could not send message.');
     schedulePopupHide(3500);
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = 'Approve & Send Email';
+      btn.textContent = isMessenger ? 'Approve & Send Message' : 'Approve & Send Email';
     }
   }
 }
@@ -216,7 +254,7 @@ const voice = new VoiceEngine({
       }
 
       if (res.state) applyState(res.state);
-      if (res.pendingAction?.type === 'send_email') {
+      if (res.pendingAction?.type === 'send_email' || res.pendingAction?.type === 'send_messenger') {
         showHomeApprovalCard(res.pendingAction);
       }
       // Keep the AI-understood transcript visible in #cmdInput for 3.5s so you can verify what it heard, then auto-clear

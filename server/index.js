@@ -42,6 +42,7 @@ import {
   logoutActiveUser,
   deleteActiveUserAccount,
   updateActiveUserPlan,
+  upsertMessengerContact,
   getMcpConnections,
   updateMcpConnection,
   getAiSkills,
@@ -350,6 +351,51 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 502, {
           error: 'Could not send via Gmail CLI right now. Please check Gmail login status.'
         });
+      }
+    }
+
+    // --- Real Facebook Page Messenger Send Action via Zapier Workflow Trigger URL ---
+    if (pathname === '/api/actions/send-messenger' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const recipientId = String(body.recipient_id || '').trim();
+      const recipientName = String(body.recipient_name || 'Facebook Follower').trim();
+      const text = String(body.text || '').trim();
+      const triggerUrl = String(process.env.ZAPIER_MESSENGER_TRIGGER_URL || '').trim();
+
+      if (!recipientId || !text) {
+        return sendJson(res, 400, { error: 'Recipient and message text are required.' });
+      }
+      if (!triggerUrl) {
+        return sendJson(res, 503, { error: 'Zapier Messenger sender trigger URL is not configured in .env.' });
+      }
+
+      try {
+        const zRes = await fetch(triggerUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({
+            recipient_id: recipientId,
+            text,
+            page: '103802124693375'
+          })
+        });
+        if (!zRes.ok) {
+          throw new Error(`Zapier returned HTTP ${zRes.status}`);
+        }
+        const confirmMsg = `Sent real Facebook Page Messenger reply to ${recipientName} ("${text.slice(0, 70)}").`;
+        addLog('Facebook Messenger', confirmMsg, 'agent');
+        incrementTotalRuns(1);
+        const title = getActiveUser()?.title?.trim() || 'Master';
+        return sendJson(res, 200, {
+          sent: true,
+          reply: `Done, ${title}. Your Facebook Page Messenger reply to ${recipientName} has been sent via Aprosopo.`,
+          state: getFullState()
+        });
+      } catch (err) {
+        const errMsg = err?.message || 'Could not trigger Zapier Messenger sender.';
+        addLog('Facebook Messenger', `Send failed: ${errMsg}`, 'warn');
+        return sendJson(res, 502, { error: `Messenger send failed: ${errMsg}` });
       }
     }
 
@@ -799,11 +845,13 @@ async function syncMessengerFromGmail() {
     const details = [];
     for (const msg of list.slice(0, 10)) {
       const text = String(msg.body || msg.snippet || '');
-      const fromMatch = text.match(/From:\s*(.+?)(?:\r?\n|\s+Time:)/i);
+      const fromMatch = text.match(/From:\s*(.+?)(?:\r?\n|\s+PSID:|\s+Time:)/i);
+      const psidMatch = text.match(/PSID:\s*([0-9]+)/i);
       const timeMatch = text.match(/Time:\s*([0-9T:.\-Z]+)/i);
       const bodyMatch = text.match(/Message:\s*(.+?)(?:\r?\n|Auto-reply sent:|$)/i);
 
       const who = (fromMatch?.[1] || 'Aprosopo Follower').trim();
+      const psid = (psidMatch?.[1] || '').trim();
       const rawTime = timeMatch?.[1] || (msg.internalDate ? new Date(Number(msg.internalDate)).toISOString() : '');
       const d = rawTime ? new Date(rawTime) : null;
       const timeLabel =
@@ -811,6 +859,9 @@ async function syncMessengerFromGmail() {
           ? d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
           : 'Recent';
       const content = (bodyMatch?.[1] || msg.snippet || '').trim();
+      if (psid && who) {
+        upsertMessengerContact(psid, who, content);
+      }
       if (content) {
         details.push({ who, time: timeLabel, text: content });
       }

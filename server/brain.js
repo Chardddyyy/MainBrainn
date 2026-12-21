@@ -14,7 +14,8 @@ import {
   getActiveUser,
   getAiSkills,
   getKnowledgeDocs,
-  getUserMemories
+  getUserMemories,
+  findMessengerContactByName
 } from './db.js';
 
 function getUserTitle() {
@@ -486,16 +487,68 @@ export async function processCommand(rawText, precomputedAiReply = null) {
     }
   }
 
-  // 2.6. Facebook Page / Messenger reply intent (prevents misrouting to FB Page Promoter!)
+  // 2.6. Facebook Page / Messenger reply intent — drafts & wires real Zapier Messenger sending!
   if (
     /\b(reply|send\s+(?:a\s+)?message|message|chat|dm)\b/i.test(lower) &&
     /\b(fb|facebook|messenger|page\s+message|fb\s+page)\b/i.test(lower)
   ) {
-    const draftPrompt = `The user wants to send a Facebook Page Messenger reply: "${original}".
-Write ONLY the short, warm, ready-to-send reply message text (1-2 sentences, no quotes, no extra commentary).`;
-    const draftText = (await askGemini(draftPrompt)) || original;
+    const contact = findMessengerContactByName(original);
+    const recipientName = contact?.name || 'your Facebook Page follower';
+    const recipientId = contact?.psid || '';
+    const apiKey = process.env.GEMINI_API_KEY || getSetting('gemini_api_key', '');
+    let draftText = '';
+    if (apiKey) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(10000),
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `Write a short, warm Facebook Page Messenger reply from the Aprosopo Page to "${recipientName}" based on this instruction: "${original}".
+Rules:
+- Address ${recipientName} directly (NEVER use "Master", "Boss", or the page owner's nickname).
+- Keep it natural, polite, and 1–2 sentences.
+- Output ONLY the message text with no quotes or preamble.`
+                    }
+                  ]
+                }
+              ],
+              generationConfig: { temperature: 0.35, maxOutputTokens: 140 }
+            })
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          draftText = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim().replace(/^["']|["']$/g, '');
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+    if (!draftText) {
+      draftText = `Hi ${recipientName}! Thank you so much for supporting our Aprosopo page! (This is an AI-automated reply from Main Brain.)`;
+    }
+
     recordAgentRun('messenger');
-    const reply = `${title}, I routed this to Messenger (not the FB Page Promoter) and drafted your reply: "${draftText}". Note: Direct sending to Facebook Messenger requires your Zapier Messenger connection (or a Zapier Webhook URL in Settings → Connect Apps → Facebook Messenger).`;
+    if (recipientId) {
+      const pendingAction = {
+        type: 'send_messenger',
+        recipient_id: recipientId,
+        recipient_name: recipientName,
+        text: draftText
+      };
+      const reply = `Right away, ${title}. I prepared your Facebook Page Messenger reply to ${recipientName}. Say "Approve" or click Approve & Send to deliver it now.`;
+      addLog('Facebook Messenger', `Drafted real FB Page reply to ${recipientName} — awaiting ${title}'s approval.`, 'agent');
+      return { reply, triggeredAgents: ['messenger'], pendingAction, action: 'draft_messenger' };
+    }
+    const reply = `${title}, I drafted your Messenger reply: "${draftText}". Once a follower messages your Aprosopo page, their contact is automatically saved so Main Brain can send replies directly.`;
     addLog('Facebook Messenger', `Drafted FB Page reply: "${draftText}"`, 'agent');
     return { reply, triggeredAgents: ['messenger'], action: 'draft_messenger' };
   }
