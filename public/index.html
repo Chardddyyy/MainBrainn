@@ -370,12 +370,13 @@
           <div id="memoryList" class="skills-list" style="margin-bottom:16px;"></div>
 
           <div class="danger-zone-box" id="dangerZoneBox">
-            <strong>Delete Account Permanently</strong>
-            <p>This permanently deletes your local account and switches back to Guest Mode. Type <code>delete account</code> below to confirm.</p>
-            <form id="deleteAccountForm" class="mcp-row-controls">
-              <input type="text" id="deleteConfirmInput" class="mcp-url-input" autocomplete="off" placeholder='Type "delete account" to confirm' />
-              <button type="submit" class="danger-btn">Delete Account</button>
-            </form>
+            <div class="danger-row">
+              <div>
+                <strong>Account Deletion</strong>
+                <p>Deleting chat &amp; voice history above never affects your account. If you want to permanently remove your account, use the option on the right.</p>
+              </div>
+              <button type="button" class="danger-btn" id="openDeleteAccountModalBtn">Delete Account</button>
+            </div>
           </div>
         </section>
 
@@ -438,6 +439,27 @@
         <span class="terms-scroll-hint" id="termsScrollHint">Scroll to the bottom to enable agreement</span>
         <button type="button" class="speak-btn" id="termsAgreeBtn" disabled>I Have Read &amp; Agree</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Account Deletion Confirmation Popup Modal -->
+  <div class="settings-backdrop terms-backdrop" id="deleteAccountModal" hidden role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="confirm-dialog">
+      <div class="settings-head">
+        <div>
+          <h2 id="deleteModalTitle">Confirm Account Deletion</h2>
+          <p class="settings-sub">This permanently removes your account and returns Main Brain to Guest Mode.</p>
+        </div>
+        <button type="button" class="text-btn" id="deleteModalCloseBtn">Cancel</button>
+      </div>
+      <form id="deleteAccountForm" class="confirm-dialog-body">
+        <p class="s-hint" style="margin:0;">To confirm you want to permanently delete your account, type <code>delete account</code> below:</p>
+        <input type="text" id="deleteConfirmInput" class="mcp-url-input" autocomplete="off" placeholder='Type "delete account"' />
+        <div class="confirm-dialog-foot">
+          <button type="button" class="send-btn" id="deleteModalCancelBtn">Cancel</button>
+          <button type="submit" class="danger-btn" id="deleteAccountConfirmBtn" disabled>Confirm &amp; Delete Account</button>
+        </div>
+      </form>
     </div>
   </div>
 

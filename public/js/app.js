@@ -1481,6 +1481,31 @@ $('clearHistoryBtn')?.addEventListener('click', async () => {
   }
 });
 
+function openDeleteAccountModal() {
+  const modal = $('deleteAccountModal');
+  if (!modal) return;
+  if ($('deleteConfirmInput')) $('deleteConfirmInput').value = '';
+  if ($('deleteAccountConfirmBtn')) $('deleteAccountConfirmBtn').disabled = true;
+  modal.hidden = false;
+  requestAnimationFrame(() => $('deleteConfirmInput')?.focus());
+}
+
+function closeDeleteAccountModal() {
+  if ($('deleteAccountModal')) $('deleteAccountModal').hidden = true;
+}
+
+$('openDeleteAccountModalBtn')?.addEventListener('click', () => openDeleteAccountModal());
+$('deleteModalCloseBtn')?.addEventListener('click', () => closeDeleteAccountModal());
+$('deleteModalCancelBtn')?.addEventListener('click', () => closeDeleteAccountModal());
+$('deleteAccountModal')?.addEventListener('click', (e) => {
+  if (e.target === $('deleteAccountModal')) closeDeleteAccountModal();
+});
+
+$('deleteConfirmInput')?.addEventListener('input', (e) => {
+  const ok = e.target.value.trim().toLowerCase() === 'delete account';
+  if ($('deleteAccountConfirmBtn')) $('deleteAccountConfirmBtn').disabled = !ok;
+});
+
 $('deleteAccountForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const phrase = $('deleteConfirmInput')?.value.trim() || '';
@@ -1491,6 +1516,7 @@ $('deleteAccountForm')?.addEventListener('submit', async (e) => {
   try {
     const res = await api.deleteAccount(phrase);
     if ($('deleteConfirmInput')) $('deleteConfirmInput').value = '';
+    closeDeleteAccountModal();
     applyState(res.state);
     showSettingsToast('Account permanently deleted. Switched to Guest Mode.');
   } catch (err) {
@@ -1596,6 +1622,7 @@ document.addEventListener('submit', async (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if ($('deleteAccountModal') && !$('deleteAccountModal').hidden) { closeDeleteAccountModal(); return; }
     if ($('termsModal') && !$('termsModal').hidden) { closeTermsModal(); return; }
     if ($('settingsModal') && !$('settingsModal').hidden) { closeSettingsModal(); return; }
     if ($('officeInspector') && !$('officeInspector').hidden) { $('officeInspector').hidden = true; return; }
