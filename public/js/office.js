@@ -376,7 +376,7 @@ export class VisualOffice {
     });
   }
 
-  focusRoom(roomId) {
+  focusRoom(roomId, tapX = null, tapY = null) {
     const rooms = this.isPortrait ? P_ROOMS : ROOMS;
     const r = rooms[roomId];
     if (!r) {
@@ -384,12 +384,16 @@ export class VisualOffice {
       return;
     }
     const { w, h } = this.getDims();
-    const pad = 28;
-    const zoom = Math.min(w / (r.w + pad * 2), h / (r.h + pad * 2), 2.8);
+    const pad = this.isPortrait ? 12 : 18;
+    const fitZoom = Math.min(w / (r.w + pad * 2), h / (r.h + pad * 2));
+    // On mobile portrait, ensure full-width rooms (Studio / Command Center) still zoom in generously (1.6x+)
+    const zoom = this.isPortrait
+      ? Math.max(1.6, Math.min(fitZoom, 2.4))
+      : Math.max(1.5, Math.min(fitZoom, 3.0));
     const viewW = w / zoom;
     const viewH = h / zoom;
-    const cx = r.x + r.w / 2;
-    const cy = r.y + r.h / 2;
+    const cx = tapX !== null && r.w > viewW ? tapX : r.x + r.w / 2;
+    const cy = tapY !== null && r.h > viewH ? tapY : r.y + r.h / 2;
     this.focusedRoomId = roomId;
     this.targetCamera = {
       zoom,
@@ -499,7 +503,7 @@ export class VisualOffice {
       if (this.onSelectAgent) this.onSelectAgent(null);
       const roomHit = this.findRoomAt(p.x, p.y);
       if (roomHit && roomHit !== this.focusedRoomId) {
-        this.focusRoom(roomHit);
+        this.focusRoom(roomHit, p.x, p.y);
       } else if (!roomHit && this.focusedRoomId) {
         this.resetZoom();
       }
@@ -519,9 +523,9 @@ export class VisualOffice {
       if (actor) candidates.push({ id: a.id, x: actor.x, y: actor.y });
     }
 
-    // Pick the closest character within radius (scales nicely when zoomed in)
+    // Generous touch-friendly hit radius that stays accurate when zoomed in
     let bestId = null;
-    let bestDist = 34 / Math.max(1, this.camera.zoom * 0.75);
+    let bestDist = (this.isPortrait ? 40 : 34) / Math.max(1, this.camera.zoom * 0.72);
     for (const c of candidates) {
       const d = Math.hypot(mx - c.x, my - c.y);
       if (d < bestDist) {
