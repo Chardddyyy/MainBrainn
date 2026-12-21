@@ -137,9 +137,22 @@ function getHiredAgents(state) {
   return (state.agents || []).filter((a) => hiredSet.has(a.id));
 }
 
+let cmdClearTimer = null;
+
+function scheduleCmdInputClear(ms = 3500) {
+  clearTimeout(cmdClearTimer);
+  cmdClearTimer = setTimeout(() => {
+    const inp = $('cmdInput');
+    if (inp && document.activeElement !== inp) {
+      inp.value = '';
+    }
+  }, ms);
+}
+
 // Initialize Always-On Wake-Word + Universal Voice Engine ("MainBrain", "Hey Brain", "Hi Brain")
 const voice = new VoiceEngine({
   onLiveTranscript: (text) => {
+    clearTimeout(cmdClearTimer);
     $('cmdInput').value = text;
   },
   onAudioRecorded: async (audioBase64, mimeType, clipMode, signal) => {
@@ -206,8 +219,11 @@ const voice = new VoiceEngine({
       if (res.pendingAction?.type === 'send_email') {
         showHomeApprovalCard(res.pendingAction);
       }
-      // Automatically clear the chat text box after executing Master's spoken command
-      $('cmdInput').value = '';
+      // Keep the AI-understood transcript visible in #cmdInput for 3.5s so you can verify what it heard, then auto-clear
+      if (res.transcript) {
+        $('cmdInput').value = res.transcript;
+        scheduleCmdInputClear(3500);
+      }
     } catch (err) {
       if (err?.name === 'AbortError' || signal?.aborted) return;
       if (clipMode === 'awake') {
@@ -227,6 +243,8 @@ const voice = new VoiceEngine({
     const micLabel = $('micLabel');
 
     if (state === 'listening') {
+      clearTimeout(cmdClearTimer);
+      $('cmdInput').value = '';
       micBtn.classList.add('listening');
       micBtn.setAttribute('aria-pressed', 'true');
       micLabel.textContent = 'Stop';
