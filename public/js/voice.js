@@ -151,9 +151,8 @@ export class VoiceEngine {
         return;
       }
 
-      const wakeThreshold = Math.max(0.055, this.noiseFloor * 4.5);
-      const awakeThreshold = Math.max(0.028, this.noiseFloor * 2.6);
-      const continueThreshold = Math.max(0.018, this.noiseFloor * 1.9);
+      const awakeThreshold = Math.max(0.015, this.noiseFloor * 2.0);
+      const continueThreshold = Math.max(0.010, this.noiseFloor * 1.5);
 
       if (this.isAwakeWindow() || (this.recording && this.currentClipMode === 'awake')) {
         if (this.onAudioLevel) this.onAudioLevel(Math.min(1, rms * 4.5));
@@ -183,13 +182,13 @@ export class VoiceEngine {
       this.activeChunks.push(copy);
       this.activeSamples += copy.length;
 
-      const maxSec = this.currentClipMode === 'standby' ? 4.5 : 16;
+      const maxSec = this.currentClipMode === 'standby' ? 4.5 : 20;
       if (this.activeSamples >= this.sampleRate * maxSec) {
         this.finishClip();
         return;
       }
 
-      const silenceLimitMs = this.currentClipMode === 'standby' ? 650 : 1250;
+      const silenceLimitMs = this.currentClipMode === 'standby' ? 650 : 1650;
       if (rms > continueThreshold) {
         this.heardSpeechInClip = true;
         this.silenceStart = 0;
@@ -362,8 +361,8 @@ export class VoiceEngine {
       if (abs > peak) peak = abs;
     }
 
-    // Gentle normalization: boost quiet voices cleanly (max 4x gain) without clipping
-    const gain = peak > 0.008 ? Math.min(4.0, 0.85 / peak) : 1.0;
+    // Accessible voice boost + soft-knee compression so quiet/hoarse/uneven voices come through crystal clear
+    const gain = peak > 0.004 ? Math.min(6.0, 0.88 / peak) : 1.0;
 
     const buffer = new ArrayBuffer(44 + outLen * 2);
     const view = new DataView(buffer);
@@ -388,7 +387,8 @@ export class VoiceEngine {
 
     let bytePos = 44;
     for (let i = 0; i < outLen; i++) {
-      const s = Math.max(-1, Math.min(1, resampled[i] * gain));
+      const boosted = resampled[i] * gain;
+      const s = Math.max(-1, Math.min(1, Math.tanh(boosted * 1.25)));
       view.setInt16(bytePos, s < 0 ? s * 0x8000 : s * 0x7fff, true);
       bytePos += 2;
     }

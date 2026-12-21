@@ -1,16 +1,34 @@
 async function request(url, options = {}) {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.error || `Request failed (${res.status})`);
-    err.status = res.status;
-    err.data = data;
-    throw err;
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || `Request failed (${res.status})`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      return data;
+    } catch (err) {
+      if (err?.name === 'AbortError' || options.signal?.aborted) throw err;
+      lastErr = err;
+      // Retry once automatically on transient network/socket blips ("Failed to fetch")
+      if (attempt === 0 && !err.status) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+      if (!err.status) {
+        throw new Error('Temporary connection hiccup — please try again.');
+      }
+      throw err;
+    }
   }
-  return data;
+  throw lastErr;
 }
 
 export const api = {

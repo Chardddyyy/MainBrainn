@@ -238,8 +238,9 @@ export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audi
   const agents = getAgents();
   const projects = getProjects();
   const directives = buildAiDirectives();
-  const prompt = `You are a precision speech-to-text & intelligent AI assistant. Listen very carefully to the user's audio (English or Filipino/Taglish accent) and return ONLY valid JSON with two keys:
-{"transcript":"accurate, naturally punctuated, context-corrected English transcription of what the speaker meant — automatically fix phonetic mishearings using sentence context (for example, recognize common words like 'people', 'email', 'office', 'meeting', 'summary', 'calendar', 'Facebook', 'Messenger', 'TikTok', 'Discord', 'GTA 6', 'Aprosopo', and format spoken email addresses cleanly like 'name@gmail.com' with no spaces; return empty string ONLY if completely silent or pure noise)","reply":"concise natural reply in 1-2 short sentences, no markdown"}
+  const prompt = `You are a highly empathetic, precision speech-to-text & intelligent AI assistant. Listen very carefully and patiently to the user's audio — the speaker may have a soft, hoarse, uneven, accented (English or Filipino/Taglish), or slightly unclear voice. Use full sentence context to infer and reconstruct the EXACT intended natural English words cleanly!
+Return ONLY valid JSON with two keys:
+{"transcript":"clean, accurate, context-corrected English transcription of what the speaker intended — fix slurred or phonetic mishearings using context (e.g. 'people', 'email', 'office', 'meeting', 'summary', 'calendar', 'Facebook', 'Messenger', 'TikTok', 'Discord', 'GTA 6', 'Aprosopo', and format spoken email addresses like 'name@gmail.com' with no spaces; return empty string ONLY if completely silent)","reply":"concise natural reply in 1-2 short sentences, no markdown"}
 Context: You are Main Brain, a loyal, sharp, respectful AI assistant. ${directives} You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer directly, naturally, and concisely.`;
 
   const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
