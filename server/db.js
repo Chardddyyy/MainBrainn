@@ -112,7 +112,19 @@ db.exec(`
 `);
 
 try {
-  db.exec(`ALTER TABLE user_accounts ADD COLUMN avatar TEXT NOT NULL DEFAULT 'preset:initials'`);
+  db.exec(`ALTER TABLE user_accounts ADD COLUMN avatar TEXT NOT NULL DEFAULT 'preset:alex'`);
+} catch {
+  // Column already exists
+}
+
+try {
+  db.exec(`ALTER TABLE user_accounts ADD COLUMN phone TEXT NOT NULL DEFAULT ''`);
+} catch {
+  // Column already exists
+}
+
+try {
+  db.exec(`ALTER TABLE user_accounts ADD COLUMN dict_accepted INTEGER NOT NULL DEFAULT 1`);
 } catch {
   // Column already exists
 }
@@ -662,29 +674,30 @@ function hashPassword(password) {
 
 export function getActiveUser() {
   const activeId = parseInt(getSetting('active_user_id', '0'), 10);
-  let row = activeId ? db.prepare('SELECT id, name, email, title, avatar, created_at FROM user_accounts WHERE id = ?').get(activeId) : null;
+  let row = activeId ? db.prepare('SELECT id, name, email, phone, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?').get(activeId) : null;
   if (!row) {
-    row = db.prepare('SELECT id, name, email, title, avatar, created_at FROM user_accounts ORDER BY id DESC LIMIT 1').get() || null;
+    row = db.prepare('SELECT id, name, email, phone, title, avatar, dict_accepted, created_at FROM user_accounts ORDER BY id DESC LIMIT 1').get() || null;
   }
   return row;
 }
 
-export function createUserAccount({ name, email, title = 'Master', password, avatar = 'preset:initials' }) {
+export function createUserAccount({ name, email, phone = '', title = 'Master', password, avatar = 'preset:alex', dict_accepted = true }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(name || '').trim();
+  const cleanPhone = String(phone || '').trim().slice(0, 32);
   const cleanTitle = String(title || 'Master').trim() || 'Master';
-  const cleanAvatar = String(avatar || getSetting('user_avatar', 'preset:initials'));
+  const cleanAvatar = String(avatar || getSetting('user_avatar', 'preset:alex'));
   const passwordHash = hashPassword(password);
   const info = db
-    .prepare('INSERT INTO user_accounts (name, email, title, password_hash, avatar) VALUES (?, ?, ?, ?, ?)')
-    .run(cleanName, cleanEmail, cleanTitle, passwordHash, cleanAvatar);
+    .prepare('INSERT INTO user_accounts (name, email, phone, title, password_hash, avatar, dict_accepted) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(cleanName, cleanEmail, cleanPhone, cleanTitle, passwordHash, cleanAvatar, dict_accepted ? 1 : 0);
   const id = Number(info.lastInsertRowid);
   setSetting('active_user_id', String(id));
   setSetting('user_avatar', cleanAvatar);
-  return db.prepare('SELECT id, name, email, title, avatar, created_at FROM user_accounts WHERE id = ?').get(id);
+  return db.prepare('SELECT id, name, email, phone, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?').get(id);
 }
 
-export function updateActiveUser({ name, email, title, avatar }) {
+export function updateActiveUser({ name, email, phone, title, avatar }) {
   if (avatar !== undefined) {
     setSetting('user_avatar', String(avatar));
   }
@@ -692,11 +705,12 @@ export function updateActiveUser({ name, email, title, avatar }) {
   if (!current) return null;
   const nextName = String(name ?? current.name).trim() || current.name;
   const nextEmail = String(email ?? current.email).trim().toLowerCase() || current.email;
+  const nextPhone = phone !== undefined ? String(phone).trim().slice(0, 32) : (current.phone || '');
   const nextTitle = String(title ?? current.title).trim() || 'Master';
-  const nextAvatar = avatar !== undefined ? String(avatar) : (current.avatar || 'preset:initials');
-  db.prepare('UPDATE user_accounts SET name = ?, email = ?, title = ?, avatar = ? WHERE id = ?')
-    .run(nextName, nextEmail, nextTitle, nextAvatar, current.id);
-  return db.prepare('SELECT id, name, email, title, avatar, created_at FROM user_accounts WHERE id = ?').get(current.id);
+  const nextAvatar = avatar !== undefined ? String(avatar) : (current.avatar || 'preset:alex');
+  db.prepare('UPDATE user_accounts SET name = ?, email = ?, phone = ?, title = ?, avatar = ? WHERE id = ?')
+    .run(nextName, nextEmail, nextPhone, nextTitle, nextAvatar, current.id);
+  return db.prepare('SELECT id, name, email, phone, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?').get(current.id);
 }
 
 // --- AI Uploaded Knowledge Documents (PDF / DOC / TXT) ---

@@ -668,17 +668,24 @@ function renderSettingsModal() {
   }
 
   if (profile) {
-    $('accountStatusBanner').textContent = `${profile.email} · Signed in with full access to MCP platforms.`;
+    $('accountStatusBanner').textContent = `${profile.email} · Signed in with full access to connected apps.`;
     $('accName').value = profile.name || '';
     $('accEmail').value = profile.email || '';
+    if ($('accPhone')) $('accPhone').value = profile.phone || '';
     $('accTitle').value = profile.title || 'Master';
     $('accPasswordWrap').hidden = true;
     $('accPassword').required = false;
+    if ($('accConfirmPassword')) $('accConfirmPassword').required = false;
+    if ($('dictConsentWrap')) $('dictConsentWrap').hidden = true;
+    if ($('dictAgreeCheck')) $('dictAgreeCheck').required = false;
     $('accSubmitBtn').textContent = 'Save Profile';
   } else {
-    $('accountStatusBanner').textContent = 'Guest mode can use AI, Office, Skills & Instructions. Sign in below to unlock MCP Platforms.';
+    $('accountStatusBanner').textContent = 'Guest mode can use AI, Office, Skills & Rules. Create an account below to unlock Connect Apps (MCP).';
     $('accPasswordWrap').hidden = false;
     $('accPassword').required = true;
+    if ($('accConfirmPassword')) $('accConfirmPassword').required = true;
+    if ($('dictConsentWrap')) $('dictConsentWrap').hidden = false;
+    if ($('dictAgreeCheck')) $('dictAgreeCheck').required = true;
     $('accSubmitBtn').textContent = 'Create Account';
   }
 
@@ -1118,21 +1125,42 @@ document.addEventListener('change', async (e) => {
   }
 });
 
+$('toggleDictTermsBtn')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  const box = $('dictTermsBox');
+  if (box) box.hidden = !box.hidden;
+});
+
 $('accountForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
+  const password = $('accPassword').value;
+  const confirmPassword = $('accConfirmPassword')?.value || '';
+  if (!appState?.profile) {
+    if (password !== confirmPassword) {
+      showSettingsToast('Passwords do not match. Please re-enter.', true);
+      return;
+    }
+    if (!$('dictAgreeCheck')?.checked) {
+      showSettingsToast('Please agree to the DICT & Data Privacy Terms (RA 10173) first.', true);
+      return;
+    }
+  }
   const payload = {
     name: $('accName').value.trim(),
     email: $('accEmail').value.trim(),
+    phone: $('accPhone')?.value.trim() || '',
     title: $('accTitle').value.trim() || 'Master',
-    password: $('accPassword').value
+    password,
+    dict_accepted: Boolean($('dictAgreeCheck')?.checked)
   };
   try {
     const res = appState?.profile
       ? await api.updateProfile(payload)
       : await api.createAccount(payload);
     $('accPassword').value = '';
+    if ($('accConfirmPassword')) $('accConfirmPassword').value = '';
     applyState(res.state);
-    showSettingsToast(appState?.profile ? 'Profile saved!' : 'Account created! You can now configure MCP Platforms.');
+    showSettingsToast(appState?.profile ? 'Profile saved!' : 'Account created! Connect Apps (MCP) is now unlocked.');
   } catch (err) {
     showSettingsToast(err.message, true);
   }

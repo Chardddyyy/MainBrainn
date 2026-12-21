@@ -132,17 +132,17 @@
       <div class="settings-head">
         <div>
           <h2 id="settingsTitle">Settings</h2>
-          <p class="settings-sub" id="settingsSub">Manage your account, platform MCPs, theme, and AI behavior.</p>
+          <p class="settings-sub" id="settingsSub">Everything you need to personalize Main Brain in one simple place.</p>
         </div>
         <button type="button" class="text-btn" id="settingsCloseBtn" aria-label="Close settings">Close</button>
       </div>
 
       <div class="settings-tabs" role="tablist">
         <button type="button" class="s-tab active" data-stab="account">Account</button>
-        <button type="button" class="s-tab" data-stab="mcp">MCP Platforms</button>
+        <button type="button" class="s-tab" data-stab="mcp">Connect Apps (MCP)</button>
         <button type="button" class="s-tab" data-stab="theme">Theme</button>
         <button type="button" class="s-tab" data-stab="skills">AI Skills</button>
-        <button type="button" class="s-tab" data-stab="rules">Instructions</button>
+        <button type="button" class="s-tab" data-stab="rules">AI Rules</button>
       </div>
 
       <p class="settings-toast" id="settingsToast" hidden></p>
@@ -181,22 +181,56 @@
           </div>
 
           <form id="accountForm" class="s-form">
-            <label class="s-field">
-              <span>Full Name</span>
-              <input type="text" name="name" id="accName" required placeholder="e.g. Richard Belen" />
+            <div class="s-form-grid">
+              <label class="s-field">
+                <span>Full Name *</span>
+                <input type="text" name="name" id="accName" required placeholder="e.g. Richard Belen" />
+              </label>
+              <label class="s-field">
+                <span>Email Address *</span>
+                <input type="email" name="email" id="accEmail" required placeholder="e.g. you@gmail.com" />
+              </label>
+            </div>
+            <div class="s-form-grid">
+              <label class="s-field">
+                <span>Mobile Number (Optional)</span>
+                <input type="tel" name="phone" id="accPhone" placeholder="e.g. +63 912 345 6789" />
+              </label>
+              <label class="s-field">
+                <span>How AI Calls You</span>
+                <input type="text" name="title" id="accTitle" placeholder="e.g. Master, Boss, Richard" />
+              </label>
+            </div>
+            <div class="s-form-grid" id="accPasswordWrap">
+              <label class="s-field">
+                <span>Password (min 6 chars) *</span>
+                <input type="password" name="password" id="accPassword" minlength="6" placeholder="Create password" />
+              </label>
+              <label class="s-field">
+                <span>Confirm Password *</span>
+                <input type="password" name="confirmPassword" id="accConfirmPassword" minlength="6" placeholder="Re-enter password" />
+              </label>
+            </div>
+
+            <label class="dict-consent-row" id="dictConsentWrap">
+              <input type="checkbox" id="dictAgreeCheck" required />
+              <span>
+                I agree to the
+                <button type="button" class="dict-link-btn" id="toggleDictTermsBtn">DICT Regulations &amp; Data Privacy Terms (RA 10173)</button>
+                covering how my account and connected platforms are protected.
+              </span>
             </label>
-            <label class="s-field">
-              <span>Email Address</span>
-              <input type="email" name="email" id="accEmail" required placeholder="e.g. you@gmail.com" />
-            </label>
-            <label class="s-field">
-              <span>How AI Addresses You</span>
-              <input type="text" name="title" id="accTitle" placeholder="e.g. Master, Boss, Sir" />
-            </label>
-            <label class="s-field" id="accPasswordWrap">
-              <span>Password (min 6 characters)</span>
-              <input type="password" name="password" id="accPassword" minlength="6" placeholder="Create a local password" />
-            </label>
+
+            <div class="dict-terms-box" id="dictTermsBox" hidden>
+              <strong>Philippines DICT &amp; Data Privacy Act of 2012 (RA 10173) Conditions</strong>
+              <ul>
+                <li><strong>Local-First Security:</strong> Your profile, encrypted password, and preferences are stored locally on your device — never sold or shared with third parties.</li>
+                <li><strong>Informed Consent:</strong> External apps (Gmail, Google Calendar, Facebook, Messenger) only connect when you explicitly authorize them through MCP.</li>
+                <li><strong>Right to Access &amp; Control:</strong> In line with DICT &amp; NPC guidelines, you can edit your details, revoke any platform MCP, or remove uploaded files at any time.</li>
+                <li><strong>Safe Actions:</strong> Outgoing emails and platform actions require your explicit approval before sending.</li>
+              </ul>
+            </div>
+
             <button type="submit" class="speak-btn s-submit-btn" id="accSubmitBtn">Create Account</button>
           </form>
         </section>
