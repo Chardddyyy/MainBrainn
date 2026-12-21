@@ -249,14 +249,14 @@ const voice = new VoiceEngine({
       micBtn.classList.add('listening');
       micBtn.setAttribute('aria-pressed', 'true');
       micLabel.textContent = 'Stop';
-      $('cmdInput').placeholder = 'Ask anything — or say Hey Brain...';
+      $('cmdInput').placeholder = 'Ask anything';
       const activeNames = [...runningAgents].map((id) => getAgent(id)?.short_name || id);
       showPopupCircle('Speaking', activeNames);
     } else {
       micBtn.classList.remove('listening');
       micBtn.setAttribute('aria-pressed', 'false');
       micLabel.textContent = 'Speak';
-      $('cmdInput').placeholder = 'Ask anything — or say Hey Brain...';
+      $('cmdInput').placeholder = 'Ask anything';
       if (runningAgents.size === 0) {
         schedulePopupHide();
       }
