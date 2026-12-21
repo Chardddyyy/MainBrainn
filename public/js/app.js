@@ -176,7 +176,7 @@ const voice = new VoiceEngine({
         if (pendingHomeEmail && /\b(no|cancel|stop|never mind|abort|discard)\b/i.test(res.transcript)) {
           $('cmdInput').value = '';
           hideHomeApprovalCard();
-          showPopupCircle('Cancelled', [], 'Understood, Master. Email draft cancelled.');
+          showPopupCircle('Cancelled', [], `Understood, ${appState?.profile?.title || 'Master'}. Email draft cancelled.`);
           schedulePopupHide(2800);
           return;
         }
@@ -1108,9 +1108,10 @@ async function handleCommand(text) {
   }
   if (pendingHomeEmail && /^(no|cancel|stop|never mind|abort|discard)\b/i.test(clean)) {
     hideHomeApprovalCard();
-    showPopupCircle('Cancelled', [], 'Understood, Master. Email draft cancelled.');
+    const title = appState?.profile?.title || 'Master';
+    showPopupCircle('Cancelled', [], `Understood, ${title}. Email draft cancelled.`);
     schedulePopupHide(2800);
-    voice.speak('Understood, Master. Email draft cancelled.');
+    voice.speak(`Understood, ${title}. Email draft cancelled.`);
     return;
   }
 

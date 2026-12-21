@@ -338,9 +338,10 @@ const server = http.createServer(async (req, res) => {
         const confirmMsg = `Sent real Gmail to ${to} ("${subject}").`;
         addLog('Priority Email Manager', confirmMsg, 'agent');
         incrementTotalRuns(1);
+        const title = getActiveUser()?.title?.trim() || 'Master';
         return sendJson(res, 200, {
           sent: true,
-          reply: `Done, Master. Your email to ${to} has been sent via Gmail.`,
+          reply: `Done, ${title}. Your email to ${to} has been sent via Gmail.`,
           state: getFullState()
         });
       } catch (err) {

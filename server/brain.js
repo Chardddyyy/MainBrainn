@@ -17,9 +17,12 @@ import {
   getUserMemories
 } from './db.js';
 
+function getUserTitle() {
+  return getActiveUser()?.title?.trim() || 'Master';
+}
+
 function buildAiDirectives() {
-  const profile = getActiveUser();
-  const title = profile?.title || 'Master';
+  const title = getUserTitle();
   const alwaysEnglish = getSetting('always_english', 'true') === 'true';
   const improveAi = getSetting('improve_ai_data', 'true') === 'true';
   const customRules = String(getSetting('ai_special_instructions', '') || '').trim();
@@ -380,36 +383,38 @@ async function askLiveKnowledge(question) {
 }
 
 function builtInConversationalAnswer(lower, original) {
+  const title = getUserTitle();
   if (/(what time|current time|time is it)/i.test(lower)) {
     const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    return `It is ${t} right now, Master.`;
+    return `It is ${t} right now, ${title}.`;
   }
   if (/(what day|today'?s date|what is the date)/i.test(lower)) {
     const d = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    return `Today is ${d}, Master.`;
+    return `Today is ${d}, ${title}.`;
   }
   if (/(thank you|thanks|appreciate)/i.test(lower)) {
-    return 'My pleasure, Master. How else can I assist you?';
+    return `My pleasure, ${title}. How else can I assist you?`;
   }
   if (/(who are you|what are you|your name)/i.test(lower)) {
-    return 'I am Main Brain, your personal AI assistant, Master. I command your 10 agents, manage your office, and answer any question you have.';
+    return `I am Main Brain, your personal AI assistant, ${title}. I command your 10 agents, manage your office, and answer any question you have.`;
   }
   if (/(what can you do|help me|how do you work)/i.test(lower)) {
-    return 'At your service, Master. You can ask me any question, check your Gmail, Google Calendar, or Messenger, run your video creation and posting pipeline, or promote your IT portfolio.';
+    return `At your service, ${title}. You can ask me any question, check your Gmail, Google Calendar, or Messenger, run your video creation and posting pipeline, or promote your IT portfolio.`;
   }
   if (/(idea|script|hook|viral|content)/i.test(lower)) {
-    return 'Certainly, Master. Start with a 2-second visual hook, state the problem clearly, and end with a strong call to action. Shall I dispatch your 2D Animation or Affiliate Promo creator?';
+    return `Certainly, ${title}. Start with a 2-second visual hook, state the problem clearly, and end with a strong call to action. Shall I dispatch your 2D Animation or Affiliate Promo creator?`;
   }
   if (/(client|freelance|portfolio|hire|website)/i.test(lower)) {
-    return 'Right away, Master. To attract more IT and web clients fast, showcase a before-and-after result with your email. Say "promote my IT portfolio" and I will dispatch your promoter.';
+    return `Right away, ${title}. To attract more IT and web clients fast, showcase a before-and-after result with your email. Say "promote my IT portfolio" and I will dispatch your promoter.`;
   }
-  return `I heard "${original}", Master. How can I help you with that?`;
+  return `I heard "${original}", ${title}. How can I help you with that?`;
 }
 
 export async function processCommand(rawText, precomputedAiReply = null) {
+  const title = getUserTitle();
   const original = String(rawText || '').trim();
   if (!original) {
-    return { reply: 'How can I help you, Master?', triggeredAgents: [], action: 'noop' };
+    return { reply: `How can I help you, ${title}?`, triggeredAgents: [], action: 'noop' };
   }
 
   const cleaned = original
@@ -421,7 +426,7 @@ export async function processCommand(rawText, precomputedAiReply = null) {
 
   // 1. Pure wake / greeting ("Hi MainBrain", "Hey Brain", "How are you")
   if (!cleaned || /^(hi|hey|hello|yo|good morning|good afternoon|good evening|are you there|you up|wake up|how are you|what'?s up)$/i.test(lower)) {
-    const reply = `${getGreetingByHour()}, Master. How can I help you today?`;
+    const reply = `${getGreetingByHour()}, ${title}. How can I help you today?`;
     addLog('Main Brain', reply, 'brain');
     return { reply, triggeredAgents: [], action: 'wake' };
   }
@@ -450,7 +455,7 @@ export async function processCommand(rawText, precomputedAiReply = null) {
       }
     }
 
-    const reply = `Right away, Master. Video pipeline complete: your ${ranCreators.length} creators finished the 2D animation, affiliate promo, and GTA 6 clips, and your ${ranPosters.length} posters published to TikTok, Facebook Reels, and Discord.`;
+    const reply = `Right away, ${title}. Video pipeline complete: your ${ranCreators.length} creators finished the 2D animation, affiliate promo, and GTA 6 clips, and your ${ranPosters.length} posters published to TikTok, Facebook Reels, and Discord.`;
     addLog('Main Brain', reply, 'brain');
     return { reply, triggeredAgents: [...ranCreators, ...ranPosters], action: 'pipeline' };
   }
@@ -458,7 +463,7 @@ export async function processCommand(rawText, precomputedAiReply = null) {
   // 2.4. Call a 30-second team meeting in the Office
   if (/\b(set a meeting|call a meeting|team meeting|meet the agents|gather the agents|meeting with (?:the )?agents|huddle)\b/i.test(lower)) {
     const activeIds = getAgents().filter((a) => a.is_enabled).map((a) => a.id);
-    const reply = `Right away, Master. Gathering all ${activeIds.length} agents in the Meeting Room for a 30-second briefing before they head back to their workstations.`;
+    const reply = `Right away, ${title}. Gathering all ${activeIds.length} agents in the Meeting Room for a 30-second briefing before they head back to their workstations.`;
     addLog('Main Brain', reply, 'brain');
     return { reply, triggeredAgents: activeIds, action: 'meeting', meetingSeconds: 30 };
   }
@@ -471,8 +476,8 @@ export async function processCommand(rawText, precomputedAiReply = null) {
     const draft = await prepareEmailDraft(original);
     if (draft) {
       recordAgentRun('email');
-      const reply = `Right away, Master. I prepared your email to ${draft.to} with subject "${draft.subject}". Say "Approve" or click Approve & Send to deliver it.`;
-      addLog('Priority Email Manager', `Drafted real Gmail to ${draft.to} ("${draft.subject}") — awaiting Master's approval.`, 'agent');
+      const reply = `Right away, ${title}. I prepared your email to ${draft.to} with subject "${draft.subject}". Say "Approve" or click Approve & Send to deliver it.`;
+      addLog('Priority Email Manager', `Drafted real Gmail to ${draft.to} ("${draft.subject}") — awaiting ${title}'s approval.`, 'agent');
       return { reply, triggeredAgents: ['email'], pendingAction: draft, action: 'draft_email' };
     }
   }
@@ -524,7 +529,7 @@ export async function processCommand(rawText, precomputedAiReply = null) {
         summaries.push(`${a.short_name}: ${a.sample_result}`);
       }
     }
-    const reply = executed.length ? `Here is your morning briefing, Master. ${summaries.join(' ')}` : 'Master, your inbox, calendar, and Messenger agents are currently turned off.';
+    const reply = executed.length ? `Here is your morning briefing, ${title}. ${summaries.join(' ')}` : `${title}, your inbox, calendar, and Messenger agents are currently turned off.`;
     addLog('Main Brain', `Dispatched briefing to ${executed.length} agents.`, 'brain');
     return { reply, triggeredAgents: executed, action: 'brief' };
   }
@@ -703,6 +708,7 @@ Return ONLY valid JSON: {"to":"email@example.com","subject":"short clear subject
  * Generates a tailored execution plan/draft when Master assigns a custom task to a specific agent.
  */
 export async function executeAgentTask(agent, task) {
+  const title = getUserTitle();
   const cleanTask = String(task || '').trim();
   if (!cleanTask) return { reply: agent.sample_result, pendingAction: null };
 
@@ -711,16 +717,16 @@ export async function executeAgentTask(agent, task) {
     const draft = await prepareEmailDraft(cleanTask);
     if (draft) {
       return {
-        reply: `Right away, Master. I drafted your real Gmail to ${draft.to} with subject "${draft.subject}". Review it below and click Confirm & Send Email.`,
+        reply: `Right away, ${title}. I drafted your real Gmail to ${draft.to} with subject "${draft.subject}". Review it below and click Confirm & Send Email.`,
         pendingAction: draft
       };
     }
   }
 
-  const prompt = `You are "${agent.name}" (${agent.job}), one of Master's AI office specialists. Master just assigned you this specific task: "${cleanTask}". Reply directly to Master in 1 to 3 concise sentences confirming what you prepared or drafted. No markdown symbols.`;
+  const prompt = `You are "${agent.name}" (${agent.job}), one of ${title}'s AI office specialists. ${title} just assigned you this specific task: "${cleanTask}". Reply directly to ${title} in 1 to 3 concise sentences confirming what you prepared or drafted. No markdown symbols.`;
   const aiOut = await askGemini(prompt);
   return {
-    reply: aiOut || `Master, ${agent.name} has prepared your task: "${cleanTask}" and queued it for your review.`,
+    reply: aiOut || `${title}, ${agent.name} has prepared your task: "${cleanTask}" and queued it for your review.`,
     pendingAction: null
   };
 }
