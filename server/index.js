@@ -34,7 +34,13 @@ import {
   updateProject,
   deleteProject,
   getProject,
-  upsertSummary
+  upsertSummary,
+  createUserAccount,
+  updateActiveUser,
+  updateMcpConnection,
+  addAiSkill,
+  toggleAiSkill,
+  deleteAiSkill
 } from './db.js';
 import { processCommand, pickAgentsForRequest, transcribeAndReplyWithGemini, executeAgentTask } from './brain.js';
 import { synthesizeSpeechStream } from './elevenlabs.js';
@@ -365,10 +371,91 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/settings' && method === 'PATCH') {
       const body = await readJsonBody(req);
-      // Only allow non-sensitive UI preferences via HTTP; API keys are configured strictly server-side in .env
+      // Only allow non-sensitive UI/AI preferences via HTTP; API keys are configured strictly server-side in .env
       if (typeof body.voice_enabled === 'boolean') setSetting('voice_enabled', String(body.voice_enabled));
       if (typeof body.continuous_mode === 'boolean') setSetting('continuous_mode', String(body.continuous_mode));
+      if (body.theme === 'dark' || body.theme === 'light') setSetting('theme', body.theme);
+      if (typeof body.always_english === 'boolean') setSetting('always_english', String(body.always_english));
+      if (typeof body.ai_special_instructions === 'string') {
+        setSetting('ai_special_instructions', body.ai_special_instructions.trim().slice(0, 1000));
+      }
       return sendJson(res, 200, { state: getFullState() });
+    }
+
+    // --- Account & User Profile ---
+    if (pathname === '/api/account/create' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const name = String(body.name || '').trim();
+      const email = String(body.email || '').trim().toLowerCase();
+      const title = String(body.title || 'Master').trim() || 'Master';
+      const password = String(body.password || '');
+      if (!name || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email)) {
+        return sendJson(res, 400, { error: 'Please enter a valid name and email address.' });
+      }
+      if (password.length < 6) {
+        return sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
+      }
+      try {
+        const profile = createUserAccount({ name, email, title, password });
+        addLog('Main Brain', `Created account for ${profile.name} (${profile.email}).`, 'system');
+        return sendJson(res, 201, { profile, state: getFullState() });
+      } catch (err) {
+        if (String(err?.message || '').includes('UNIQUE')) {
+          return sendJson(res, 409, { error: 'An account with this email already exists.' });
+        }
+        return sendJson(res, 500, { error: 'Could not create account.' });
+      }
+    }
+
+    if (pathname === '/api/account/profile' && method === 'PATCH') {
+      const body = await readJsonBody(req);
+      const updated = updateActiveUser({ name: body.name, email: body.email, title: body.title });
+      if (!updated) return sendJson(res, 404, { error: 'Create an account first.' });
+      return sendJson(res, 200, { profile: updated, state: getFullState() });
+    }
+
+    // --- Platform MCP Connections ---
+    const mcpMatch = pathname.match(/^\/api\/mcp\/([a-z0-9_-]+)$/i);
+    if (mcpMatch && method === 'PATCH') {
+      const id = mcpMatch[1];
+      const body = await readJsonBody(req);
+      const mcpUrl = body.mcp_url !== undefined ? String(body.mcp_url).trim() : undefined;
+      if (mcpUrl && !/^(https?:\/\/|mcp:\/\/)/i.test(mcpUrl)) {
+        return sendJson(res, 400, { error: 'MCP endpoint must start with https://, http://, or mcp://' });
+      }
+      const updated = updateMcpConnection(id, { mcp_url: mcpUrl, status: body.status });
+      if (!updated) return sendJson(res, 404, { error: 'Platform MCP entry not found.' });
+      addLog('Main Brain', `Updated ${updated.platform} MCP configuration (${updated.status}).`, 'system');
+      return sendJson(res, 200, { mcp: updated, state: getFullState() });
+    }
+
+    // --- AI Skills ---
+    if (pathname === '/api/skills' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const name = String(body.name || '').trim().slice(0, 80);
+      const description = String(body.description || '').trim().slice(0, 300);
+      if (!name || !description) {
+        return sendJson(res, 400, { error: 'Skill name and description are required.' });
+      }
+      const skill = addAiSkill({ name, description });
+      addLog('Main Brain', `Learned new AI skill: "${skill.name}".`, 'brain');
+      return sendJson(res, 201, { skill, state: getFullState() });
+    }
+
+    const skillMatch = pathname.match(/^\/api\/skills\/(\d+)$/);
+    if (skillMatch && method === 'PATCH') {
+      const id = Number(skillMatch[1]);
+      const body = await readJsonBody(req);
+      const updated = toggleAiSkill(id, typeof body.is_enabled === 'boolean' ? body.is_enabled : null);
+      if (!updated) return sendJson(res, 404, { error: 'Skill not found.' });
+      return sendJson(res, 200, { skill: updated, state: getFullState() });
+    }
+
+    if (skillMatch && method === 'DELETE') {
+      const id = Number(skillMatch[1]);
+      const ok = deleteAiSkill(id);
+      if (!ok) return sendJson(res, 404, { error: 'Skill not found.' });
+      return sendJson(res, 200, { deleted: true, state: getFullState() });
     }
 
     // --- ElevenLabs Text-to-Speech via Official @elevenlabs/elevenlabs-js SDK ---

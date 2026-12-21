@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +73,33 @@ db.exec(`
     headline TEXT NOT NULL,
     details TEXT NOT NULL DEFAULT '[]',
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS user_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL DEFAULT 'Master',
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS mcp_connections (
+    id TEXT PRIMARY KEY,
+    platform TEXT NOT NULL,
+    mcp_url TEXT NOT NULL DEFAULT '',
+    launch_url TEXT NOT NULL DEFAULT '',
+    guide TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'disconnected',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS ai_skills (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
   );
 `);
 
@@ -338,6 +366,40 @@ function seedOrUpgradeRoster() {
       insSum.run(id, platform, status, headline, JSON.stringify(details));
     }
   }
+
+  // Seed default MCP platform connections if empty
+  const mcpCount = db.prepare('SELECT COUNT(*) AS c FROM mcp_connections').get().c;
+  if (mcpCount === 0) {
+    const insMcp = db.prepare(`
+      INSERT INTO mcp_connections (id, platform, mcp_url, launch_url, guide, status)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    const defaultMcps = [
+      ['gmail', 'Gmail', 'mcp://gmail-plugin', 'https://mail.google.com', 'Connect Gmail OAuth or Zapier MCP to sync inbox and send emails.', 'connected'],
+      ['gcalendar', 'Google Calendar', 'mcp://gcalendar-plugin', 'https://calendar.google.com', 'Connect Google Calendar OAuth to auto-sync your upcoming events.', 'connected'],
+      ['fb_page', 'Facebook Pages', 'https://mcp.zapier.com/api/mcp/s/facebook-pages', 'https://business.facebook.com', 'Authorize your Facebook Page in Zapier MCP to read posts & comments.', 'connected'],
+      ['messenger', 'Facebook Messenger', 'https://mcp.zapier.com/api/mcp/s/facebook-messenger', 'https://www.messenger.com', 'Connect Facebook Messenger in Zapier MCP for Page Inbox auto-replies.', 'connected'],
+      ['zapier', 'Zapier MCP Hub', 'https://mcp.zapier.com', 'https://mcp.zapier.com', 'Central hub to add or reconnect 10,000+ app actions & automated Zaps.', 'connected'],
+      ['tiktok', 'TikTok', '', 'https://www.tiktok.com/creator-center', 'Paste your TikTok MCP endpoint or connect via Zapier when ready.', 'disconnected'],
+      ['discord', 'Discord', '', 'https://discord.com/developers/applications', 'Paste your Discord MCP/webhook endpoint to auto-post finished videos.', 'disconnected']
+    ];
+    for (const row of defaultMcps) insMcp.run(...row);
+  }
+
+  // Seed starter AI skills if empty
+  const skillCount = db.prepare('SELECT COUNT(*) AS c FROM ai_skills').get().c;
+  if (skillCount === 0) {
+    const insSkill = db.prepare('INSERT INTO ai_skills (name, description, is_enabled) VALUES (?, ?, 1)');
+    insSkill.run('Clean Code Specialist', 'Write simple, modular, secure code with clear comments for developers.');
+    insSkill.run('Social & Growth Strategist', 'Craft high-retention hooks for Reels, TikTok, and IT portfolio posts.');
+  }
+
+  // Default appearance & AI instructions
+  if (!getSetting('theme')) setSetting('theme', 'dark');
+  if (!getSetting('always_english')) setSetting('always_english', 'true');
+  if (getSetting('ai_special_instructions', null) === null) {
+    setSetting('ai_special_instructions', 'Always respond in clear English and automatically translate any non-English user prompt into English.');
+  }
 }
 
 export function getSetting(key, fallback = null) {
@@ -577,15 +639,106 @@ export function upsertSummary(id, { status, headline, details }) {
   return { ...updated, details: safeJsonParse(updated.details, []) };
 }
 
+// --- User Account & Profile (scrypt salted password hashing) ---
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+export function getActiveUser() {
+  const activeId = parseInt(getSetting('active_user_id', '0'), 10);
+  let row = activeId ? db.prepare('SELECT id, name, email, title, created_at FROM user_accounts WHERE id = ?').get(activeId) : null;
+  if (!row) {
+    row = db.prepare('SELECT id, name, email, title, created_at FROM user_accounts ORDER BY id DESC LIMIT 1').get() || null;
+  }
+  return row;
+}
+
+export function createUserAccount({ name, email, title = 'Master', password }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanName = String(name || '').trim();
+  const cleanTitle = String(title || 'Master').trim() || 'Master';
+  const passwordHash = hashPassword(password);
+  const info = db
+    .prepare('INSERT INTO user_accounts (name, email, title, password_hash) VALUES (?, ?, ?, ?)')
+    .run(cleanName, cleanEmail, cleanTitle, passwordHash);
+  const id = Number(info.lastInsertRowid);
+  setSetting('active_user_id', String(id));
+  return db.prepare('SELECT id, name, email, title, created_at FROM user_accounts WHERE id = ?').get(id);
+}
+
+export function updateActiveUser({ name, email, title }) {
+  const current = getActiveUser();
+  if (!current) return null;
+  const nextName = String(name ?? current.name).trim() || current.name;
+  const nextEmail = String(email ?? current.email).trim().toLowerCase() || current.email;
+  const nextTitle = String(title ?? current.title).trim() || 'Master';
+  db.prepare('UPDATE user_accounts SET name = ?, email = ?, title = ? WHERE id = ?').run(nextName, nextEmail, nextTitle, current.id);
+  return db.prepare('SELECT id, name, email, title, created_at FROM user_accounts WHERE id = ?').get(current.id);
+}
+
+// --- Platform MCP Connections ---
+export function getMcpConnections() {
+  return db.prepare('SELECT * FROM mcp_connections ORDER BY rowid ASC').all();
+}
+
+export function updateMcpConnection(id, { mcp_url, launch_url, status }) {
+  const existing = db.prepare('SELECT * FROM mcp_connections WHERE id = ?').get(id);
+  if (!existing) return null;
+  const nextUrl = mcp_url !== undefined ? String(mcp_url).trim() : existing.mcp_url;
+  const nextLaunch = launch_url !== undefined ? String(launch_url).trim() : existing.launch_url;
+  const nextStatus = status === 'connected' || status === 'disconnected' ? status : (nextUrl ? 'connected' : 'disconnected');
+  db.prepare(`
+    UPDATE mcp_connections
+    SET mcp_url = ?, launch_url = ?, status = ?, updated_at = datetime('now', 'localtime')
+    WHERE id = ?
+  `).run(nextUrl, nextLaunch, nextStatus, id);
+  return db.prepare('SELECT * FROM mcp_connections WHERE id = ?').get(id);
+}
+
+// --- AI Skills ---
+export function getAiSkills() {
+  return db.prepare('SELECT * FROM ai_skills ORDER BY id ASC').all().map((r) => ({ ...r, is_enabled: Boolean(r.is_enabled) }));
+}
+
+export function addAiSkill({ name, description }) {
+  const info = db
+    .prepare('INSERT INTO ai_skills (name, description, is_enabled) VALUES (?, ?, 1)')
+    .run(String(name).trim(), String(description).trim());
+  const row = db.prepare('SELECT * FROM ai_skills WHERE id = ?').get(Number(info.lastInsertRowid));
+  return { ...row, is_enabled: Boolean(row.is_enabled) };
+}
+
+export function toggleAiSkill(id, isEnabled = null) {
+  const existing = db.prepare('SELECT * FROM ai_skills WHERE id = ?').get(id);
+  if (!existing) return null;
+  const next = isEnabled === null ? (existing.is_enabled ? 0 : 1) : (isEnabled ? 1 : 0);
+  db.prepare('UPDATE ai_skills SET is_enabled = ? WHERE id = ?').run(next, id);
+  const row = db.prepare('SELECT * FROM ai_skills WHERE id = ?').get(id);
+  return { ...row, is_enabled: Boolean(row.is_enabled) };
+}
+
+export function deleteAiSkill(id) {
+  const res = db.prepare('DELETE FROM ai_skills WHERE id = ?').run(id);
+  return res.changes > 0;
+}
+
 export function getFullState() {
   const agents = getAgents();
   const queue = getQueue();
   const logs = getLogs(50);
   const projects = getProjects();
   const summaries = getSummaries();
+  const profile = getActiveUser();
+  const mcpConnections = getMcpConnections();
+  const aiSkills = getAiSkills();
   const settings = {
     voice_enabled: true,
     continuous_mode: getSetting('continuous_mode', 'false') === 'true',
+    theme: getSetting('theme', 'dark') === 'light' ? 'light' : 'dark',
+    always_english: getSetting('always_english', 'true') === 'true',
+    ai_special_instructions: getSetting('ai_special_instructions', ''),
     elevenlabs_voice_id: getSetting('elevenlabs_voice_id', 'NoLUBf40dkvyOmP4uxfh'),
     elevenlabs_configured: Boolean(process.env.ELEVENLABS_API_KEY || getSetting('elevenlabs_api_key', '')),
     gemini_configured: Boolean(process.env.GEMINI_API_KEY || getSetting('gemini_api_key', ''))
@@ -597,7 +750,7 @@ export function getFullState() {
     waitingQueue: queue.filter(q => q.status !== 'posted').length,
     activeProjects: projects.filter(p => p.stage !== 'completed').length
   };
-  return { agents, queue, logs, projects, summaries, settings, stats };
+  return { agents, queue, logs, projects, summaries, profile, mcpConnections, aiSkills, settings, stats };
 }
 
 function safeJsonParse(str, fallback) {

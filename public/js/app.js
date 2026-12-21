@@ -559,10 +559,138 @@ function openOfficeInspector(entityId, pendingAction = null) {
   });
 }
 
+function applyTheme(theme) {
+  const mode = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = mode;
+  try {
+    localStorage.setItem('mainbrain_theme', mode);
+  } catch {
+    // Ignore storage restriction
+  }
+  document.querySelectorAll('[data-theme-pick]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.themePick === mode);
+  });
+}
+
+let settingsToastTimer = null;
+function showSettingsToast(msg, isError = false) {
+  const el = $('settingsToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle('error', isError);
+  el.hidden = false;
+  clearTimeout(settingsToastTimer);
+  settingsToastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 3200);
+}
+
+function renderSettingsModal() {
+  if (!appState) return;
+  const { profile, mcpConnections = [], aiSkills = [], settings = {} } = appState;
+
+  // 1. Account / Profile
+  if (profile) {
+    $('accountStatusBanner').textContent = `Signed in as ${profile.name} (${profile.email}) · AI calls you "${profile.title}".`;
+    $('accName').value = profile.name || '';
+    $('accEmail').value = profile.email || '';
+    $('accTitle').value = profile.title || 'Master';
+    $('accPasswordWrap').hidden = true;
+    $('accPassword').required = false;
+    $('accSubmitBtn').textContent = 'Save Profile';
+  } else {
+    $('accountStatusBanner').textContent = 'Create your local account first so your profile and platform MCPs are saved securely.';
+    $('accPasswordWrap').hidden = false;
+    $('accPassword').required = true;
+    $('accSubmitBtn').textContent = 'Create Account';
+  }
+
+  // 2. MCP Platforms
+  $('mcpAccountHint').innerHTML = profile
+    ? 'Edit any platform MCP endpoint below and click <strong>Save</strong>, or click <strong>Open Platform ↗</strong> to go directly to that system.'
+    : 'Tip: Create your account in the <strong>Account</strong> tab first, then connect or customize your platform MCPs below.';
+
+  $('mcpList').innerHTML = mcpConnections
+    .map((m) => {
+      const isConn = m.status === 'connected';
+      const safeLaunch = /^https?:\/\//i.test(m.launch_url || '') ? m.launch_url : '';
+      return `
+        <div class="mcp-item">
+          <div class="mcp-item-head">
+            <span class="mcp-item-title">${esc(m.platform)}</span>
+            <div style="display:flex;align-items:center;gap:10px">
+              ${safeLaunch ? `<a class="mcp-open-link" href="${esc(safeLaunch)}" target="_blank" rel="noopener noreferrer">Open Platform ↗</a>` : ''}
+              <span class="summary-status${isConn ? ' connected' : ''}">${isConn ? 'Connected' : 'Not Connected'}</span>
+            </div>
+          </div>
+          <p class="mcp-guide">${esc(m.guide)}</p>
+          <form class="mcp-row-controls" data-mcp-form="${esc(m.id)}">
+            <input type="text" class="mcp-url-input" name="mcp_url" value="${esc(m.mcp_url || '')}" placeholder="https://... or mcp://..." />
+            <button type="submit" class="send-btn">Save</button>
+          </form>
+        </div>`;
+    })
+    .join('');
+
+  // 3. Theme
+  applyTheme(settings.theme || 'dark');
+
+  // 4. AI Skills
+  $('skillsList').innerHTML = aiSkills.length
+    ? aiSkills
+        .map(
+          (sk) => `
+        <div class="skill-item">
+          <div class="skill-item-head">
+            <label class="skill-item-left">
+              <input type="checkbox" data-skill-toggle="${sk.id}" ${sk.is_enabled ? 'checked' : ''} />
+              <div>
+                <span class="mcp-item-title">${esc(sk.name)}</span>
+                <p class="skill-desc">${esc(sk.description)}</p>
+              </div>
+            </label>
+            <button type="button" class="text-btn" data-skill-delete="${sk.id}">Remove</button>
+          </div>
+        </div>`
+        )
+        .join('')
+    : '<p class="empty-note">No custom skills yet. Add one above so your AI can learn it.</p>';
+
+  // 5. Special Instructions
+  $('alwaysEnglishToggle').checked = Boolean(settings.always_english);
+  $('specialInstructionsInput').value = settings.ai_special_instructions || '';
+}
+
+function openSettingsModal(tab = 'account') {
+  const modal = $('settingsModal');
+  if (!modal) return;
+  renderSettingsModal();
+  switchSettingsTab(tab);
+  modal.hidden = false;
+}
+
+function closeSettingsModal() {
+  const modal = $('settingsModal');
+  if (modal) modal.hidden = true;
+}
+
+function switchSettingsTab(tabName) {
+  document.querySelectorAll('.s-tab[data-stab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.stab === tabName);
+  });
+  document.querySelectorAll('.s-pane[data-spane]').forEach((pane) => {
+    pane.hidden = pane.dataset.spane !== tabName;
+  });
+}
+
 function applyState(state) {
   appState = state;
   renderSummaries();
   office.render(state.agents, runningAgents);
+  applyTheme(state.settings?.theme || 'dark');
+  if ($('settingsModal') && !$('settingsModal').hidden) {
+    renderSettingsModal();
+  }
 
   voice.setVoiceEnabled(state.settings.voice_enabled);
   voice.setElevenLabsReady(Boolean(state.settings.elevenlabs_configured));
@@ -705,9 +833,130 @@ document.addEventListener('click', (e) => {
   panel.hidden = true;
 });
 
+$('settingsBtn')?.addEventListener('click', () => openSettingsModal(appState?.profile ? 'mcp' : 'account'));
+$('settingsCloseBtn')?.addEventListener('click', () => closeSettingsModal());
+$('settingsModal')?.addEventListener('click', (e) => {
+  if (e.target === $('settingsModal')) closeSettingsModal();
+});
+
+document.addEventListener('click', async (e) => {
+  const stab = e.target.closest('.s-tab[data-stab]');
+  if (stab) {
+    switchSettingsTab(stab.dataset.stab);
+    return;
+  }
+
+  const themePick = e.target.closest('[data-theme-pick]');
+  if (themePick) {
+    const mode = themePick.dataset.themePick;
+    applyTheme(mode);
+    try {
+      const res = await api.updateSettings({ theme: mode });
+      applyState(res.state);
+      showSettingsToast(`Switched to ${mode === 'light' ? 'Light' : 'Dark'} theme.`);
+    } catch (err) {
+      showSettingsToast(err.message, true);
+    }
+    return;
+  }
+
+  const delSkill = e.target.closest('[data-skill-delete]');
+  if (delSkill) {
+    try {
+      const res = await api.deleteSkill(Number(delSkill.dataset.skillDelete));
+      applyState(res.state);
+      showSettingsToast('Skill removed.');
+    } catch (err) {
+      showSettingsToast(err.message, true);
+    }
+    return;
+  }
+});
+
+document.addEventListener('change', async (e) => {
+  const toggle = e.target.closest('[data-skill-toggle]');
+  if (toggle) {
+    try {
+      const res = await api.toggleSkill(Number(toggle.dataset.skillToggle), toggle.checked);
+      applyState(res.state);
+      showSettingsToast(`Skill ${toggle.checked ? 'enabled' : 'disabled'}.`);
+    } catch (err) {
+      showSettingsToast(err.message, true);
+    }
+  }
+});
+
+$('accountForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    name: $('accName').value.trim(),
+    email: $('accEmail').value.trim(),
+    title: $('accTitle').value.trim() || 'Master',
+    password: $('accPassword').value
+  };
+  try {
+    const res = appState?.profile
+      ? await api.updateProfile(payload)
+      : await api.createAccount(payload);
+    $('accPassword').value = '';
+    applyState(res.state);
+    showSettingsToast(appState?.profile ? 'Profile saved!' : 'Account created! You can now configure MCP Platforms.');
+  } catch (err) {
+    showSettingsToast(err.message, true);
+  }
+});
+
+$('addSkillForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('skillNameInput').value.trim();
+  const description = $('skillDescInput').value.trim();
+  if (!name || !description) return;
+  try {
+    const res = await api.addSkill({ name, description });
+    $('skillNameInput').value = '';
+    $('skillDescInput').value = '';
+    applyState(res.state);
+    showSettingsToast(`AI learned "${name}"!`);
+  } catch (err) {
+    showSettingsToast(err.message, true);
+  }
+});
+
+$('rulesForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const res = await api.updateSettings({
+      always_english: $('alwaysEnglishToggle').checked,
+      ai_special_instructions: $('specialInstructionsInput').value.trim()
+    });
+    applyState(res.state);
+    showSettingsToast('AI special instructions saved!');
+  } catch (err) {
+    showSettingsToast(err.message, true);
+  }
+});
+
+document.addEventListener('submit', async (e) => {
+  const mcpForm = e.target.closest('[data-mcp-form]');
+  if (mcpForm) {
+    e.preventDefault();
+    const id = mcpForm.dataset.mcpForm;
+    const mcp_url = mcpForm.elements.mcp_url.value.trim();
+    try {
+      const res = await api.updateMcp(id, { mcp_url });
+      applyState(res.state);
+      showSettingsToast(`Saved ${res.mcp.platform} MCP settings.`);
+    } catch (err) {
+      showSettingsToast(err.message, true);
+    }
+    return;
+  }
+});
+
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && $('officeInspector') && !$('officeInspector').hidden) {
-    $('officeInspector').hidden = true;
+  if (e.key === 'Escape') {
+    if ($('settingsModal') && !$('settingsModal').hidden) closeSettingsModal();
+    if ($('officeInspector') && !$('officeInspector').hidden) $('officeInspector').hidden = true;
   }
 });
 
@@ -817,6 +1066,12 @@ window.addEventListener('hashchange', () => {
 });
 
 async function boot() {
+  try {
+    const savedTheme = localStorage.getItem('mainbrain_theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') applyTheme(savedTheme);
+  } catch {
+    // Ignore
+  }
   enableDeviceNotifications();
   const initial = window.location.hash.replace('#', '') || 'home';
   navigateTo(initial, false);

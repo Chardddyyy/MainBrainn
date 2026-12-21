@@ -40,6 +40,18 @@ export const api = {
   deleteQueueItem: (id) => request(`/api/queue/${id}`, { method: 'DELETE' }),
   updateSettings: (patch) =>
     request('/api/settings', { method: 'PATCH', body: JSON.stringify(patch) }),
+  createAccount: (payload) =>
+    request('/api/account/create', { method: 'POST', body: JSON.stringify(payload) }),
+  updateProfile: (payload) =>
+    request('/api/account/profile', { method: 'PATCH', body: JSON.stringify(payload) }),
+  updateMcp: (id, patch) =>
+    request(`/api/mcp/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  addSkill: ({ name, description }) =>
+    request('/api/skills', { method: 'POST', body: JSON.stringify({ name, description }) }),
+  toggleSkill: (id, is_enabled) =>
+    request(`/api/skills/${id}`, { method: 'PATCH', body: JSON.stringify({ is_enabled }) }),
+  deleteSkill: (id) =>
+    request(`/api/skills/${id}`, { method: 'DELETE' }),
   createProject: (title, assigned_agents) =>
     request('/api/projects', { method: 'POST', body: JSON.stringify({ title, assigned_agents }) }),
   updateProject: (id, patch) =>

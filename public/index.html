@@ -22,6 +22,12 @@
       <a href="#home" class="active" data-page-link="home">Home</a>
       <a href="#team" data-page-link="team">Office</a>
       <a href="#summary" data-page-link="summary">Summary</a>
+      <button type="button" class="nav-icon-btn" id="settingsBtn" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
     </nav>
   </header>
 
@@ -115,6 +121,108 @@
       </section>
     </div>
   </main>
+
+  <!-- Clean Settings Modal (Account, MCP Platforms, Theme, AI Skills, Special Instructions) -->
+  <div class="settings-backdrop" id="settingsModal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-dialog">
+      <div class="settings-head">
+        <div>
+          <h2 id="settingsTitle">Settings</h2>
+          <p class="settings-sub" id="settingsSub">Manage your account, platform MCPs, theme, and AI behavior.</p>
+        </div>
+        <button type="button" class="text-btn" id="settingsCloseBtn" aria-label="Close settings">Close</button>
+      </div>
+
+      <div class="settings-tabs" role="tablist">
+        <button type="button" class="s-tab active" data-stab="account">Account</button>
+        <button type="button" class="s-tab" data-stab="mcp">MCP Platforms</button>
+        <button type="button" class="s-tab" data-stab="theme">Theme</button>
+        <button type="button" class="s-tab" data-stab="skills">AI Skills</button>
+        <button type="button" class="s-tab" data-stab="rules">Instructions</button>
+      </div>
+
+      <p class="settings-toast" id="settingsToast" hidden></p>
+
+      <div class="settings-body">
+        <!-- Tab 1: Account / User Profile -->
+        <section class="s-pane active" data-spane="account">
+          <div id="accountStatusBanner" class="s-banner"></div>
+          <form id="accountForm" class="s-form">
+            <label class="s-field">
+              <span>Full Name</span>
+              <input type="text" name="name" id="accName" required placeholder="e.g. Richard Belen" />
+            </label>
+            <label class="s-field">
+              <span>Email Address</span>
+              <input type="email" name="email" id="accEmail" required placeholder="e.g. you@gmail.com" />
+            </label>
+            <label class="s-field">
+              <span>How AI Addresses You</span>
+              <input type="text" name="title" id="accTitle" placeholder="e.g. Master, Boss, Sir" />
+            </label>
+            <label class="s-field" id="accPasswordWrap">
+              <span>Password (min 6 characters)</span>
+              <input type="password" name="password" id="accPassword" minlength="6" placeholder="Create a local password" />
+            </label>
+            <button type="submit" class="speak-btn s-submit-btn" id="accSubmitBtn">Create Account</button>
+          </form>
+        </section>
+
+        <!-- Tab 2: Platform MCP Connections -->
+        <section class="s-pane" data-spane="mcp" hidden>
+          <p class="s-hint" id="mcpAccountHint">Connect or update the MCP endpoint for each platform below, or click <strong>Open Platform</strong> to launch it directly.</p>
+          <div id="mcpList" class="mcp-list"></div>
+        </section>
+
+        <!-- Tab 3: Theme (Dark / Light) -->
+        <section class="s-pane" data-spane="theme" hidden>
+          <p class="s-hint">Choose your preferred appearance for Main Brain.</p>
+          <div class="theme-picker">
+            <button type="button" class="theme-card" data-theme-pick="dark">
+              <span class="theme-swatch dark"></span>
+              <strong>Dark Theme</strong>
+              <small>Deep astronomical dark glass</small>
+            </button>
+            <button type="button" class="theme-card" data-theme-pick="light">
+              <span class="theme-swatch light"></span>
+              <strong>Light Theme</strong>
+              <small>Clean bright studio workspace</small>
+            </button>
+          </div>
+        </section>
+
+        <!-- Tab 4: AI Skills -->
+        <section class="s-pane" data-spane="skills" hidden>
+          <p class="s-hint">Add skills you want your AI to learn and apply automatically across replies and tasks.</p>
+          <form id="addSkillForm" class="s-form s-form-inline">
+            <input type="text" id="skillNameInput" required placeholder="Skill name (e.g. Python Debugger)" />
+            <input type="text" id="skillDescInput" required placeholder="What should the AI learn & do?" />
+            <button type="submit" class="send-btn">Add Skill</button>
+          </form>
+          <div id="skillsList" class="skills-list"></div>
+        </section>
+
+        <!-- Tab 5: Special AI Instructions -->
+        <section class="s-pane" data-spane="rules" hidden>
+          <p class="s-hint">Set permanent rules that Main Brain follows on every prompt and coding task.</p>
+          <form id="rulesForm" class="s-form">
+            <label class="s-toggle-row">
+              <input type="checkbox" id="alwaysEnglishToggle" checked />
+              <div>
+                <strong>Always speak English &amp; auto-translate prompts</strong>
+                <small>Automatically translates any non-English prompt into English and replies in clear English.</small>
+              </div>
+            </label>
+            <label class="s-field">
+              <span>Special Instructions</span>
+              <textarea id="specialInstructionsInput" rows="4" placeholder="e.g. Always write clean modular code, explain steps simply, and double-check security..."></textarea>
+            </label>
+            <button type="submit" class="speak-btn s-submit-btn">Save Instructions</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="/js/app.js"></script>
 </body>

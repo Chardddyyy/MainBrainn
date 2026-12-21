@@ -10,8 +10,30 @@ import {
   addLog,
   getProjects,
   createProject,
-  getSetting
+  getSetting,
+  getActiveUser,
+  getAiSkills
 } from './db.js';
+
+function buildAiDirectives() {
+  const profile = getActiveUser();
+  const title = profile?.title || 'Master';
+  const alwaysEnglish = getSetting('always_english', 'true') === 'true';
+  const customRules = String(getSetting('ai_special_instructions', '') || '').trim();
+  const activeSkills = getAiSkills().filter((s) => s.is_enabled);
+
+  const parts = [`Always address the user respectfully as "${title}".`];
+  if (alwaysEnglish) {
+    parts.push('ALWAYS respond in clear English and automatically translate any non-English user prompts into English.');
+  }
+  if (activeSkills.length) {
+    parts.push(`Active learned skills: ${activeSkills.map((s) => `${s.name} (${s.description})`).join('; ')}.`);
+  }
+  if (customRules) {
+    parts.push(`Special instructions: ${customRules}`);
+  }
+  return parts.join(' ');
+}
 
 const AGENT_KEYWORDS = {
   anim2d: ['2d', 'animation', 'animated', 'cartoon', 'story video'],
@@ -154,9 +176,10 @@ export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audi
 
   const agents = getAgents();
   const projects = getProjects();
+  const directives = buildAiDirectives();
   const prompt = `Listen carefully to the user's speech (English or Filipino/Taglish accent) and return ONLY valid JSON with two keys:
-{"transcript":"exact verbatim spoken words — always format spoken email addresses as valid emails with no spaces (e.g. 'richard belen at gmail dot com' -> 'richardbelen@gmail.com'), and recognize 'Hi AI', 'Hey Brain', 'Main Brain', Gmail, Messenger, TikTok, GTA 6, Facebook Reels, Aprosopo (return empty string if silent or background noise only)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
-Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS). Always address the user respectfully as "Master" (e.g. "How can I help you, Master?", "Right away, Master.", "Certainly, Master."). You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any question directly, respectfully, and concisely.`;
+{"transcript":"exact verbatim spoken words — if Always-English mode is active, translate non-English speech cleanly into English, and format spoken email addresses with no spaces (e.g. 'richard belen at gmail dot com' -> 'richardbelen@gmail.com') (return empty string if silent or background noise only)","reply":"concise natural spoken reply in 1-2 short sentences, no markdown"}
+Context: You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS). ${directives} You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer any question directly, respectfully, and concisely.`;
 
   const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
   for (const model of models) {
@@ -215,7 +238,8 @@ async function askGemini(userQuestion) {
 
   const agents = getAgents();
   const projects = getProjects();
-  const systemContext = `You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS) speaking out loud. Always address the user respectfully as "Master" (e.g. "How can I help you, Master?", "Right away, Master.", "Certainly, Master."). Keep answers clear, direct, and conversational (1 to 3 short sentences, no markdown formatting or bullet symbols since your answer is spoken aloud). You manage 10 AI agents (${agents.map((a) => a.name).join(', ')}) and ${projects.length} projects.`;
+  const directives = buildAiDirectives();
+  const systemContext = `You are Main Brain, a loyal, sharp, respectful movie-style AI assistant (like JARVIS). ${directives} Keep answers clear, direct, and conversational (1 to 3 short sentences, no markdown formatting). You manage 10 AI agents (${agents.map((a) => a.name).join(', ')}) and ${projects.length} projects.`;
 
   const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
   for (const model of models) {
