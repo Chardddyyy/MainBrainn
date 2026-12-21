@@ -248,7 +248,7 @@
             <div class="signup-plan-block" id="signupPlanWrap">
               <div class="avatar-picker-head">
                 <span>Choose Your Starting Plan</span>
-                <span class="gcash-pill">GCash Payment · Coming Soon</span>
+                <span class="gcash-pill">Cards &amp; E-Wallets · Coming Soon</span>
               </div>
               <div class="signup-plan-options">
                 <label class="signup-plan-opt">
@@ -380,14 +380,14 @@
           </div>
         </section>
 
-        <!-- Tab 7: Upgrade Plan (Free / Pro / Advanced + GCash Coming Soon) -->
+        <!-- Tab 7: Upgrade Plan (Free / Pro / Advanced + All Cards & E-Wallets Coming Soon) -->
         <section class="s-pane" data-spane="plans" hidden>
           <p class="s-hint" id="planStatusHint">Choose the plan that fits your workflow.</p>
           <div class="gcash-banner">
-            <span class="gcash-logo">G</span>
+            <span class="gcash-logo">₱</span>
             <div>
-              <strong>GCash Payment — Coming Soon</strong>
-              <small>Online checkout via GCash will open soon. You can preview and switch plans below anytime.</small>
+              <strong>Cards &amp; E-Wallets Payment — Coming Soon</strong>
+              <small>Visa, Mastercard, GCash, Maya, PayPal, GrabPay &amp; ShopeePay will be supported soon.</small>
             </div>
           </div>
           <div class="plans-grid" id="plansGrid"></div>
@@ -438,6 +438,41 @@
       <div class="terms-foot">
         <span class="terms-scroll-hint" id="termsScrollHint">Scroll to the bottom to enable agreement</span>
         <button type="button" class="speak-btn" id="termsAgreeBtn" disabled>I Have Read &amp; Agree</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Plan Change Confirmation & Payment Proceeding Modal -->
+  <div class="settings-backdrop terms-backdrop" id="planCheckoutModal" hidden role="dialog" aria-modal="true" aria-labelledby="planModalTitle">
+    <div class="confirm-dialog checkout-dialog">
+      <div class="settings-head">
+        <div>
+          <h2 id="planModalTitle">Confirm Plan &amp; Payment</h2>
+          <p class="settings-sub" id="planModalSub">Review your selected plan before proceeding.</p>
+        </div>
+        <button type="button" class="text-btn" id="planModalCloseBtn">Cancel</button>
+      </div>
+      <div class="confirm-dialog-body">
+        <div class="checkout-summary-box" id="planCheckoutSummary"></div>
+        <div class="checkout-methods" id="planPaymentMethods">
+          <div class="avatar-picker-head">
+            <span>Select Payment Method</span>
+            <span class="gcash-pill">Coming Soon</span>
+          </div>
+          <div class="pay-methods-grid">
+            <label class="pay-method-opt"><input type="radio" name="payMethod" value="GCash" checked /><span>GCash</span></label>
+            <label class="pay-method-opt"><input type="radio" name="payMethod" value="Maya" /><span>Maya</span></label>
+            <label class="pay-method-opt"><input type="radio" name="payMethod" value="Credit / Debit Card" /><span>Visa / Mastercard</span></label>
+            <label class="pay-method-opt"><input type="radio" name="payMethod" value="PayPal" /><span>PayPal</span></label>
+            <label class="pay-method-opt"><input type="radio" name="payMethod" value="GrabPay" /><span>GrabPay</span></label>
+            <label class="pay-method-opt"><input type="radio" name="payMethod" value="ShopeePay" /><span>ShopeePay</span></label>
+          </div>
+          <p class="s-hint" style="margin:6px 0 0;font-size:11.5px;">Online billing via cards &amp; e-wallets is coming soon — no charge will be made during preview.</p>
+        </div>
+        <div class="confirm-dialog-foot">
+          <button type="button" class="send-btn" id="planModalCancelBtn">Cancel</button>
+          <button type="button" class="speak-btn" id="planModalConfirmBtn">Confirm &amp; Proceed</button>
+        </div>
       </div>
     </div>
   </div>

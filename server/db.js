@@ -733,6 +733,11 @@ export function deleteActiveUserAccount() {
 export function updateActiveUserPlan(plan) {
   const current = getActiveUser();
   if (!current) return null;
+  // Owner account Richard Belen is permanently locked to Unlimited Advanced tier
+  if (String(current.email || '').toLowerCase() === 'richardbelen99@gmail.com') {
+    db.prepare("UPDATE user_accounts SET plan = 'advanced' WHERE id = ?").run(current.id);
+    return getActiveUser();
+  }
   const safePlan = ['free', 'pro', 'advanced'].includes(plan) ? plan : 'free';
   db.prepare('UPDATE user_accounts SET plan = ? WHERE id = ?').run(safePlan, current.id);
   return getActiveUser();

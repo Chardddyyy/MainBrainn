@@ -961,12 +961,15 @@ function renderSettingsModal() {
   }
   if ($('dangerZoneBox')) $('dangerZoneBox').hidden = !profile;
 
-  // 7. Upgrade Plans (Free / Pro / Advanced + GCash Coming Soon)
-  const activePlan = profile?.plan || 'free';
+  // 7. Upgrade Plans (Free / Pro / Advanced + All Cards & E-Wallets Coming Soon)
+  const isOwnerAdvanced = String(profile?.email || '').toLowerCase() === 'richardbelen99@gmail.com';
+  const activePlan = isOwnerAdvanced ? 'advanced' : (profile?.plan || 'free');
   if ($('planStatusHint')) {
-    $('planStatusHint').textContent = profile
-      ? `Current Plan: ${activePlan.toUpperCase()}${activePlan === 'advanced' ? ' — Unlimited Ultimate Active' : ''} · Prompts used today: ${appState.stats?.todayPrompts ?? 0}`
-      : 'Sign in or create an account to choose your plan. Guest mode uses Free tier limits.';
+    $('planStatusHint').textContent = isOwnerAdvanced
+      ? `Owner Account (${profile.name}) — Permanently Unlocked on ADVANCED (Unlimited Ultimate) · Prompts today: ${appState.stats?.todayPrompts ?? 0}`
+      : profile
+        ? `Current Plan: ${activePlan.toUpperCase()} · Prompts used today: ${appState.stats?.todayPrompts ?? 0}`
+        : 'Sign in or create an account to choose your plan. Guest mode uses Free tier limits.';
   }
   const PLAN_TIERS = [
     {
@@ -1006,13 +1009,19 @@ function renderSettingsModal() {
   if ($('plansGrid')) {
     $('plansGrid').innerHTML = PLAN_TIERS.map((p) => {
       const isCurrent = activePlan === p.id;
+      const lockedForOwner = isOwnerAdvanced && p.id !== 'advanced';
+      const btnLabel = isCurrent
+        ? (isOwnerAdvanced ? 'Owner Unlimited' : 'Current Plan')
+        : lockedForOwner
+          ? 'Included in Advanced'
+          : (p.id === 'free' ? 'Switch to Free' : `Upgrade (${p.name})`);
       return `
         <div class="plan-card${isCurrent ? ' active' : ''}">
           <div class="plan-name">${p.name}</div>
           <div class="plan-price">${p.price} <small>/ month</small></div>
           <ul class="plan-perks">${p.perks.map((x) => `<li>${x}</li>`).join('')}</ul>
-          <button type="button" class="${isCurrent ? 'send-btn' : 'speak-btn'}" data-upgrade-plan="${p.id}" ${isCurrent ? 'disabled' : ''}>
-            ${isCurrent ? 'Current Plan' : (p.id === 'free' ? 'Switch to Free' : `Upgrade (${p.name})`)}
+          <button type="button" class="${isCurrent || lockedForOwner ? 'send-btn' : 'speak-btn'}" data-upgrade-plan="${p.id}" data-plan-price="${p.price}" ${isCurrent || lockedForOwner ? 'disabled' : ''}>
+            ${btnLabel}
           </button>
         </div>`;
     }).join('');
@@ -1309,15 +1318,8 @@ document.addEventListener('click', async (e) => {
   }
 
   const upgradeBtn = e.target.closest('[data-upgrade-plan]');
-  if (upgradeBtn) {
-    const plan = upgradeBtn.dataset.upgradePlan;
-    try {
-      const res = await api.updatePlan(plan);
-      applyState(res.state);
-      showSettingsToast(`Plan updated to ${plan.toUpperCase()}!`);
-    } catch (err) {
-      showSettingsToast(err.message, true);
-    }
+  if (upgradeBtn && !upgradeBtn.disabled) {
+    openPlanCheckoutModal(upgradeBtn.dataset.upgradePlan, upgradeBtn.dataset.planPrice || '₱0');
     return;
   }
 
@@ -1481,6 +1483,53 @@ $('clearHistoryBtn')?.addEventListener('click', async () => {
   }
 });
 
+let pendingCheckoutPlan = null;
+
+function openPlanCheckoutModal(planId, price) {
+  const modal = $('planCheckoutModal');
+  if (!modal) return;
+  pendingCheckoutPlan = planId;
+  const isPaid = planId !== 'free';
+  if ($('planModalTitle')) $('planModalTitle').textContent = isPaid ? `Upgrade to ${planId.toUpperCase()} Plan` : 'Switch to FREE Plan';
+  if ($('planCheckoutSummary')) {
+    $('planCheckoutSummary').innerHTML = `
+      <strong>Selected Plan: ${esc(planId.toUpperCase())} (${esc(price)} / month)</strong>
+      <small>${isPaid ? 'Confirm your upgrade and select your preferred card or e-wallet below.' : 'Confirm switching your account to the Free tier.'}</small>`;
+  }
+  if ($('planPaymentMethods')) $('planPaymentMethods').hidden = !isPaid;
+  if ($('planModalConfirmBtn')) $('planModalConfirmBtn').textContent = isPaid ? 'Confirm & Proceed' : 'Confirm Switch';
+  modal.hidden = false;
+}
+
+function closePlanCheckoutModal() {
+  pendingCheckoutPlan = null;
+  if ($('planCheckoutModal')) $('planCheckoutModal').hidden = true;
+}
+
+$('planModalCloseBtn')?.addEventListener('click', () => closePlanCheckoutModal());
+$('planModalCancelBtn')?.addEventListener('click', () => closePlanCheckoutModal());
+$('planCheckoutModal')?.addEventListener('click', (e) => {
+  if (e.target === $('planCheckoutModal')) closePlanCheckoutModal();
+});
+$('planModalConfirmBtn')?.addEventListener('click', async () => {
+  if (!pendingCheckoutPlan) return;
+  const plan = pendingCheckoutPlan;
+  const method = document.querySelector('input[name="payMethod"]:checked')?.value || 'GCash';
+  try {
+    const res = await api.updatePlan(plan);
+    closePlanCheckoutModal();
+    applyState(res.state);
+    showSettingsToast(
+      plan === 'free'
+        ? 'Switched to FREE plan.'
+        : `Activated ${plan.toUpperCase()} preview (${method} checkout coming soon)!`
+    );
+  } catch (err) {
+    closePlanCheckoutModal();
+    showSettingsToast(err.message, true);
+  }
+});
+
 function openDeleteAccountModal() {
   const modal = $('deleteAccountModal');
   if (!modal) return;
@@ -1622,6 +1671,7 @@ document.addEventListener('submit', async (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if ($('planCheckoutModal') && !$('planCheckoutModal').hidden) { closePlanCheckoutModal(); return; }
     if ($('deleteAccountModal') && !$('deleteAccountModal').hidden) { closeDeleteAccountModal(); return; }
     if ($('termsModal') && !$('termsModal').hidden) { closeTermsModal(); return; }
     if ($('settingsModal') && !$('settingsModal').hidden) { closeSettingsModal(); return; }
