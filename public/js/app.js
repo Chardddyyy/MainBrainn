@@ -315,27 +315,96 @@ function renderNotifItems(items = []) {
 
 function renderSummaries() {
   if (!appState || !$('summaryList')) return;
-  const list = appState.summaries || [];
-  if (!list.length) {
-    $('summaryList').innerHTML = '<p class="empty-note">No summaries yet.</p>';
+
+  // Guest accounts have no personal MCP platforms connected yet
+  if (!appState.profile) {
+    $('summaryList').innerHTML = `
+      <article class="summary-card" style="grid-column: 1 / -1;">
+        <div class="summary-head">
+          <span class="summary-platform">No Connected MCP Platforms Yet</span>
+          <span class="summary-status">Guest Mode</span>
+        </div>
+        <p class="summary-headline">Sign in and connect your platform MCPs (Gmail, Google Calendar, Facebook Pages, Messenger, TikTok, Discord, or Zapier) to see live summaries here.</p>
+        <div style="padding-top:6px;">
+          <button type="button" class="speak-btn" data-open-mcp-hire="1">Sign In &amp; Connect Apps (MCP)</button>
+        </div>
+      </article>`;
     return;
   }
 
-  $('summaryList').innerHTML = list
-    .map((item) => {
-      const connected = item.status === 'connected';
-      const rowsHtml = renderNotifItems(item.details || []);
+  const connectedMcps = (appState.mcpConnections || []).filter((m) => m.status === 'connected');
+  if (!connectedMcps.length) {
+    $('summaryList').innerHTML = `
+      <article class="summary-card" style="grid-column: 1 / -1;">
+        <div class="summary-head">
+          <span class="summary-platform">No Active MCPs</span>
+          <span class="summary-status">0 Connected</span>
+        </div>
+        <p class="summary-headline">Connect any platform MCP in Settings to start seeing its live summary card here.</p>
+        <div style="padding-top:6px;">
+          <button type="button" class="speak-btn" data-open-mcp-hire="1">Connect Apps (MCP)</button>
+        </div>
+      </article>`;
+    return;
+  }
+
+  const summaryById = new Map((appState.summaries || []).map((s) => [s.id, s]));
+
+  $('summaryList').innerHTML = connectedMcps
+    .map((mcp) => {
+      const existing = summaryById.get(mcp.id);
+      const hiredIds = MCP_TO_AGENTS[mcp.id] || [];
+      const hiredNames = hiredIds.map((id) => getAgent(id)?.short_name || id);
+
+      if (existing) {
+        const rowsHtml = renderNotifItems(existing.details || []);
+        return `
+          <article class="summary-card">
+            <div class="summary-head">
+              <span class="summary-platform">${esc(mcp.platform)}</span>
+              <span class="summary-status connected">Connected</span>
+            </div>
+            <p class="summary-headline">${esc(existing.headline)}</p>
+            ${rowsHtml ? `<ul class="summary-items">${rowsHtml}</ul>` : ''}
+          </article>`;
+      }
+
+      // Dynamic summary card for any other connected MCP (e.g. Zapier MCP Hub, TikTok, Discord)
+      const relatedLogs = (appState.logs || [])
+        .filter((l) => hiredIds.some((id) => {
+          const a = getAgent(id);
+          return a && (l.actor === a.name || l.actor === a.short_name);
+        }))
+        .slice(0, 3)
+        .map((l) => ({
+          who: l.actor,
+          time: String(l.created_at || '').split(' ')[1]?.slice(0, 5) || 'Recent',
+          text: l.message
+        }));
+
+      const fallbackDetails = relatedLogs.length
+        ? relatedLogs
+        : [
+            {
+              who: 'MCP Endpoint',
+              time: 'Active',
+              text: mcp.mcp_url || 'Connected via Settings'
+            },
+            {
+              who: 'Assigned Agents',
+              time: `${hiredNames.length} Hired`,
+              text: hiredNames.length ? `${hiredNames.join(', ')} active in your Office.` : 'Ready for automated workflows.'
+            }
+          ];
 
       return `
         <article class="summary-card">
           <div class="summary-head">
-            <span class="summary-platform">${esc(item.platform)}</span>
-            <span class="summary-status${connected ? ' connected' : ''}">
-              ${connected ? 'Connected' : 'Pending'}
-            </span>
+            <span class="summary-platform">${esc(mcp.platform)}</span>
+            <span class="summary-status connected">Connected</span>
           </div>
-          <p class="summary-headline">${esc(item.headline)}</p>
-          ${rowsHtml ? `<ul class="summary-items">${rowsHtml}</ul>` : ''}
+          <p class="summary-headline">${esc(mcp.guide || `${mcp.platform} MCP connected and active.`)}</p>
+          <ul class="summary-items">${renderNotifItems(fallbackDetails)}</ul>
         </article>`;
     })
     .join('');
