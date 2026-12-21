@@ -202,20 +202,34 @@
                 <input type="text" name="name" id="accName" required placeholder="e.g. Richard Belen" />
               </label>
               <label class="s-field">
-                <span>Email Address *</span>
-                <input type="email" name="email" id="accEmail" required placeholder="e.g. you@gmail.com" />
+                <span>Username *</span>
+                <input type="text" name="username" id="accUsername" required placeholder="e.g. richard_b" />
               </label>
             </div>
             <div class="s-form-grid">
               <label class="s-field">
-                <span>Mobile Number (Optional)</span>
-                <input type="tel" name="phone" id="accPhone" placeholder="e.g. +63 912 345 6789" />
+                <span>Email Address *</span>
+                <input type="email" name="email" id="accEmail" required placeholder="e.g. you@gmail.com" />
               </label>
               <label class="s-field">
-                <span>How AI Calls You</span>
-                <input type="text" name="title" id="accTitle" placeholder="e.g. Master, Boss, Richard" />
+                <span>Mobile Number</span>
+                <input type="tel" name="phone" id="accPhone" placeholder="e.g. +63 912 345 6789" />
               </label>
             </div>
+            <div class="s-form-grid">
+              <label class="s-field">
+                <span>Birthday</span>
+                <input type="date" name="birthday" id="accBirthday" />
+              </label>
+              <label class="s-field">
+                <span>City / Country</span>
+                <input type="text" name="location" id="accLocation" placeholder="e.g. Cavite, Philippines" />
+              </label>
+            </div>
+            <label class="s-field">
+              <span>How AI Calls You</span>
+              <input type="text" name="title" id="accTitle" placeholder="e.g. Master, Boss, Richard" />
+            </label>
             <div class="s-form-grid" id="accPasswordWrap">
               <label class="s-field">
                 <span>Password (min 6 chars) *</span>
@@ -231,19 +245,11 @@
               <input type="checkbox" id="dictAgreeCheck" required />
               <span>
                 I agree to the
-                <button type="button" class="dict-link-btn" id="toggleDictTermsBtn">Terms, Conditions, and Privacy Policy</button>.
+                <button type="button" class="dict-link-btn" data-open-terms="1">Terms &amp; Conditions</button>
+                and
+                <button type="button" class="dict-link-btn" data-open-terms="1">Privacy Policy</button>.
               </span>
             </label>
-
-            <div class="dict-terms-box" id="dictTermsBox" hidden>
-              <strong>Philippines DICT &amp; Data Privacy Act of 2012 (RA 10173) Conditions</strong>
-              <ul>
-                <li><strong>Local-First Security:</strong> Your profile, encrypted password, and preferences are stored locally on your device — never sold or shared with third parties.</li>
-                <li><strong>Informed Consent:</strong> External apps (Gmail, Google Calendar, Facebook, Messenger) only connect when you explicitly authorize them through MCP.</li>
-                <li><strong>Right to Access &amp; Control:</strong> In line with DICT &amp; NPC guidelines, you can edit your details, revoke any platform MCP, or remove uploaded files at any time.</li>
-                <li><strong>Safe Actions:</strong> Outgoing emails and platform actions require your explicit approval before sending.</li>
-              </ul>
-            </div>
 
             <button type="submit" class="speak-btn s-submit-btn" id="accSubmitBtn">Create Account</button>
           </form>
@@ -295,7 +301,7 @@
             <strong>Drop or upload a PDF / DOC / TXT skill guide</strong>
             <small>Main Brain analyzes your file and applies its knowledge across all agents &amp; replies.</small>
           </div>
-          <div class="docs-list" data-docs-list></div>
+          <div class="docs-list" data-docs-list="skills"></div>
         </section>
 
         <!-- Tab 5: Special AI Instructions -->
@@ -313,8 +319,54 @@
             <strong>Drop or upload an Instruction PDF / DOC / TXT</strong>
             <small>Upload SOPs, brand guidelines, or coding rules — Main Brain reads and enforces them automatically.</small>
           </div>
-          <div class="docs-list" data-docs-list></div>
+          <div class="docs-list" data-docs-list="rules"></div>
         </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detailed Philippines Terms & Conditions / Privacy Policy Scroll-to-Agree Modal -->
+  <div class="settings-backdrop terms-backdrop" id="termsModal" hidden role="dialog" aria-modal="true" aria-labelledby="termsModalTitle">
+    <div class="terms-dialog">
+      <div class="settings-head">
+        <div>
+          <h2 id="termsModalTitle">Terms &amp; Conditions and Privacy Policy</h2>
+          <p class="settings-sub">Governed by Republic of the Philippines ICT &amp; Data Privacy Laws (RA 10173, DICT, RA 10175, RA 8792)</p>
+        </div>
+        <button type="button" class="text-btn" id="termsCloseBtn" aria-label="Close terms">Close</button>
+      </div>
+      <div class="terms-scroll-body" id="termsScrollBody">
+        <h4>1. Acceptance of Terms</h4>
+        <p>By creating an account or connecting external platforms (MCPs) in Main Brain, you agree to these Terms &amp; Conditions and Privacy Policy in accordance with the laws of the Republic of the Philippines. If you do not agree, you may continue using Guest Mode for local AI chat, Office, AI Skills, and AI Rules without connecting personal platform accounts.</p>
+
+        <h4>2. Data Privacy Act of 2012 (Republic Act No. 10173)</h4>
+        <p>Main Brain respects your fundamental right to privacy under <strong>Republic Act No. 10173 (Data Privacy Act of 2012)</strong> and its Implementing Rules and Regulations issued by the <strong>National Privacy Commission (NPC)</strong>. We adhere strictly to the principles of Transparency, Legitimate Purpose, and Proportionality:</p>
+        <ul>
+          <li><strong>Information Collected:</strong> Only the account details you provide (Full Name, Username, Email Address, optional Mobile Number, Birthday, City/Country, and avatar preference) plus any files or skills you voluntarily upload.</li>
+          <li><strong>Local-First Storage:</strong> All personal profile records, hashed passwords (salted <code>scrypt</code>), and uploaded documents are stored locally inside your own SQLite database (<code>data/mainbrain.db</code>) on your device and are never sold, rented, or shared with unauthorized third parties.</li>
+          <li><strong>Your Data Subject Rights:</strong> Under RA 10173, you have the right to be informed, the right to access your records, the right to object to processing, the right to rectification of inaccurate data, and the right to erasure or blocking of your account and uploaded files at any time.</li>
+        </ul>
+
+        <h4>3. DICT Cybersecurity &amp; Digital Governance Compliance</h4>
+        <p>In alignment with the <strong>Department of Information and Communications Technology (DICT)</strong> National Cybersecurity Plan and Republic Act No. 10844:</p>
+        <ul>
+          <li><strong>Access Control:</strong> Guest accounts are restricted from viewing or modifying personal MCP platform integrations until authenticated.</li>
+          <li><strong>Explicit Approval for External Actions:</strong> Main Brain enforces human-in-the-loop confirmation before sending real emails or publishing content to connected platforms.</li>
+          <li><strong>API Key &amp; Credential Protection:</strong> Secret API keys are isolated server-side in local environment files (<code>.env</code>) and are never exposed to client browsers or public repositories.</li>
+        </ul>
+
+        <h4>4. Cybercrime Prevention &amp; Electronic Commerce (RA 10175 &amp; RA 8792)</h4>
+        <p>Users agree to operate Main Brain responsibly and in full compliance with <strong>Republic Act No. 10175 (Cybercrime Prevention Act of 2012)</strong> and <strong>Republic Act No. 8792 (Electronic Commerce Act of 2000)</strong>. You may not use connected automation agents to send spam, impersonate others, access unauthorized accounts, or distribute unlawful content.</p>
+
+        <h4>5. Third-Party MCP Platform Connections</h4>
+        <p>When you connect Gmail, Google Calendar, Facebook Pages, Facebook Messenger, Zapier, TikTok, or Discord via MCP, your data on those services remains governed by each platform's own terms and OAuth permissions. You may disconnect or revoke any MCP endpoint at any time inside Settings.</p>
+
+        <h4>6. Updates &amp; Contact</h4>
+        <p>You retain full ownership of your data, scripts, and uploaded knowledge files. By clicking <strong>I Have Read &amp; Agree</strong> below, you confirm that you have read and understood these Philippines legal terms and consent to local processing for Main Brain's features.</p>
+      </div>
+      <div class="terms-foot">
+        <span class="terms-scroll-hint" id="termsScrollHint">Scroll to the bottom to enable agreement</span>
+        <button type="button" class="speak-btn" id="termsAgreeBtn" disabled>I Have Read &amp; Agree</button>
       </div>
     </div>
   </div>

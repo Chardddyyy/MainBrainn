@@ -104,6 +104,7 @@ db.exec(`
 
   CREATE TABLE IF NOT EXISTS ai_knowledge_docs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT NOT NULL DEFAULT 'skills',
     filename TEXT NOT NULL,
     mime_type TEXT NOT NULL,
     summary TEXT NOT NULL,
@@ -112,13 +113,37 @@ db.exec(`
 `);
 
 try {
+  db.exec(`ALTER TABLE ai_knowledge_docs ADD COLUMN category TEXT NOT NULL DEFAULT 'skills'`);
+} catch {
+  // Column already exists
+}
+
+try {
   db.exec(`ALTER TABLE user_accounts ADD COLUMN avatar TEXT NOT NULL DEFAULT 'preset:alex'`);
 } catch {
   // Column already exists
 }
 
 try {
+  db.exec(`ALTER TABLE user_accounts ADD COLUMN username TEXT NOT NULL DEFAULT ''`);
+} catch {
+  // Column already exists
+}
+
+try {
   db.exec(`ALTER TABLE user_accounts ADD COLUMN phone TEXT NOT NULL DEFAULT ''`);
+} catch {
+  // Column already exists
+}
+
+try {
+  db.exec(`ALTER TABLE user_accounts ADD COLUMN birthday TEXT NOT NULL DEFAULT ''`);
+} catch {
+  // Column already exists
+}
+
+try {
+  db.exec(`ALTER TABLE user_accounts ADD COLUMN location TEXT NOT NULL DEFAULT ''`);
 } catch {
   // Column already exists
 }
@@ -674,54 +699,80 @@ function hashPassword(password) {
 
 export function getActiveUser() {
   const activeId = parseInt(getSetting('active_user_id', '0'), 10);
-  let row = activeId ? db.prepare('SELECT id, name, email, phone, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?').get(activeId) : null;
+  let row = activeId
+    ? db.prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?').get(activeId)
+    : null;
   if (!row) {
-    row = db.prepare('SELECT id, name, email, phone, title, avatar, dict_accepted, created_at FROM user_accounts ORDER BY id DESC LIMIT 1').get() || null;
+    row = db.prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts ORDER BY id DESC LIMIT 1').get() || null;
   }
   return row;
 }
 
-export function createUserAccount({ name, email, phone = '', title = 'Master', password, avatar = 'preset:alex', dict_accepted = true }) {
+export function createUserAccount({
+  name,
+  username = '',
+  email,
+  phone = '',
+  birthday = '',
+  location = '',
+  title = 'Master',
+  password,
+  avatar = 'preset:alex',
+  dict_accepted = true
+}) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(name || '').trim();
+  const cleanUser = String(username || '').trim().slice(0, 40);
   const cleanPhone = String(phone || '').trim().slice(0, 32);
+  const cleanBday = String(birthday || '').trim().slice(0, 20);
+  const cleanLoc = String(location || '').trim().slice(0, 80);
   const cleanTitle = String(title || 'Master').trim() || 'Master';
   const cleanAvatar = String(avatar || getSetting('user_avatar', 'preset:alex'));
   const passwordHash = hashPassword(password);
   const info = db
-    .prepare('INSERT INTO user_accounts (name, email, phone, title, password_hash, avatar, dict_accepted) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(cleanName, cleanEmail, cleanPhone, cleanTitle, passwordHash, cleanAvatar, dict_accepted ? 1 : 0);
+    .prepare(
+      'INSERT INTO user_accounts (name, username, email, phone, birthday, location, title, password_hash, avatar, dict_accepted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(cleanName, cleanUser, cleanEmail, cleanPhone, cleanBday, cleanLoc, cleanTitle, passwordHash, cleanAvatar, dict_accepted ? 1 : 0);
   const id = Number(info.lastInsertRowid);
   setSetting('active_user_id', String(id));
   setSetting('user_avatar', cleanAvatar);
-  return db.prepare('SELECT id, name, email, phone, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?').get(id);
+  return db
+    .prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?')
+    .get(id);
 }
 
-export function updateActiveUser({ name, email, phone, title, avatar }) {
+export function updateActiveUser({ name, username, email, phone, birthday, location, title, avatar }) {
   if (avatar !== undefined) {
     setSetting('user_avatar', String(avatar));
   }
   const current = getActiveUser();
   if (!current) return null;
   const nextName = String(name ?? current.name).trim() || current.name;
+  const nextUser = username !== undefined ? String(username).trim().slice(0, 40) : (current.username || '');
   const nextEmail = String(email ?? current.email).trim().toLowerCase() || current.email;
   const nextPhone = phone !== undefined ? String(phone).trim().slice(0, 32) : (current.phone || '');
+  const nextBday = birthday !== undefined ? String(birthday).trim().slice(0, 20) : (current.birthday || '');
+  const nextLoc = location !== undefined ? String(location).trim().slice(0, 80) : (current.location || '');
   const nextTitle = String(title ?? current.title).trim() || 'Master';
   const nextAvatar = avatar !== undefined ? String(avatar) : (current.avatar || 'preset:alex');
-  db.prepare('UPDATE user_accounts SET name = ?, email = ?, phone = ?, title = ?, avatar = ? WHERE id = ?')
-    .run(nextName, nextEmail, nextPhone, nextTitle, nextAvatar, current.id);
-  return db.prepare('SELECT id, name, email, phone, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?').get(current.id);
+  db.prepare('UPDATE user_accounts SET name = ?, username = ?, email = ?, phone = ?, birthday = ?, location = ?, title = ?, avatar = ? WHERE id = ?')
+    .run(nextName, nextUser, nextEmail, nextPhone, nextBday, nextLoc, nextTitle, nextAvatar, current.id);
+  return db
+    .prepare('SELECT id, name, username, email, phone, birthday, location, title, avatar, dict_accepted, created_at FROM user_accounts WHERE id = ?')
+    .get(current.id);
 }
 
-// --- AI Uploaded Knowledge Documents (PDF / DOC / TXT) ---
+// --- AI Uploaded Knowledge Documents (PDF / DOC / TXT — separated by 'skills' vs 'rules') ---
 export function getKnowledgeDocs() {
   return db.prepare('SELECT * FROM ai_knowledge_docs ORDER BY id DESC').all();
 }
 
-export function addKnowledgeDoc({ filename, mime_type, summary }) {
+export function addKnowledgeDoc({ category = 'skills', filename, mime_type, summary }) {
+  const safeCat = category === 'rules' ? 'rules' : 'skills';
   const info = db
-    .prepare('INSERT INTO ai_knowledge_docs (filename, mime_type, summary) VALUES (?, ?, ?)')
-    .run(String(filename).trim(), String(mime_type || 'text/plain').trim(), String(summary).trim());
+    .prepare('INSERT INTO ai_knowledge_docs (category, filename, mime_type, summary) VALUES (?, ?, ?, ?)')
+    .run(safeCat, String(filename).trim(), String(mime_type || 'text/plain').trim(), String(summary).trim());
   return db.prepare('SELECT * FROM ai_knowledge_docs WHERE id = ?').get(Number(info.lastInsertRowid));
 }
 

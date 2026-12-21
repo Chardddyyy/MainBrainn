@@ -392,22 +392,25 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/account/create' && method === 'POST') {
       const body = await readJsonBody(req);
       const name = String(body.name || '').trim();
+      const username = String(body.username || '').trim();
       const email = String(body.email || '').trim().toLowerCase();
       const phone = String(body.phone || '').trim();
+      const birthday = String(body.birthday || '').trim();
+      const location = String(body.location || '').trim();
       const title = String(body.title || 'Master').trim() || 'Master';
       const password = String(body.password || '');
       const dictAccepted = Boolean(body.dict_accepted);
-      if (!name || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email)) {
-        return sendJson(res, 400, { error: 'Please enter a valid full name and email address.' });
+      if (!name || !username || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email)) {
+        return sendJson(res, 400, { error: 'Please enter a valid full name, username, and email address.' });
       }
       if (password.length < 6) {
         return sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
       }
       if (!dictAccepted) {
-        return sendJson(res, 400, { error: 'Please check the DICT & Data Privacy Terms (RA 10173) box to continue.' });
+        return sendJson(res, 400, { error: 'Please read and agree to the Terms & Conditions and Privacy Policy.' });
       }
       try {
-        const profile = createUserAccount({ name, email, phone, title, password, dict_accepted: true });
+        const profile = createUserAccount({ name, username, email, phone, birthday, location, title, password, dict_accepted: true });
         addLog('Main Brain', `Created account for ${profile.name} (${profile.email}).`, 'system');
         return sendJson(res, 201, { profile, state: getFullState() });
       } catch (err) {
@@ -420,14 +423,24 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/account/profile' && method === 'PATCH') {
       const body = await readJsonBody(req);
-      const updated = updateActiveUser({ name: body.name, email: body.email, phone: body.phone, title: body.title, avatar: body.avatar });
+      const updated = updateActiveUser({
+        name: body.name,
+        username: body.username,
+        email: body.email,
+        phone: body.phone,
+        birthday: body.birthday,
+        location: body.location,
+        title: body.title,
+        avatar: body.avatar
+      });
       if (!updated && body.avatar === undefined) return sendJson(res, 404, { error: 'Create an account first.' });
       return sendJson(res, 200, { profile: updated, state: getFullState() });
     }
 
-    // --- AI Knowledge Document Upload (PDF / DOC / DOCX / TXT / MD) ---
+    // --- AI Knowledge Document Upload (PDF / DOC / DOCX / TXT / MD — scoped by category) ---
     if (pathname === '/api/knowledge/upload' && method === 'POST') {
       const body = await readJsonBody(req);
+      const category = body.category === 'rules' ? 'rules' : 'skills';
       const filename = String(body.filename || '').trim().slice(0, 140);
       const mimeType = String(body.mimeType || 'application/octet-stream').trim();
       const base64Data = String(body.base64Data || '').trim();
@@ -436,8 +449,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'Please select a valid PDF, DOC, DOCX, TXT, or MD file.' });
       }
       const summary = await analyzeUploadedDocument({ filename, mimeType, base64Data, plainText });
-      const doc = addKnowledgeDoc({ filename, mime_type: mimeType, summary });
-      addLog('Main Brain', `Analyzed & learned document "${doc.filename}".`, 'brain');
+      const doc = addKnowledgeDoc({ category, filename, mime_type: mimeType, summary });
+      addLog('Main Brain', `Analyzed & learned ${category} document "${doc.filename}".`, 'brain');
       return sendJson(res, 201, { doc, state: getFullState() });
     }
 

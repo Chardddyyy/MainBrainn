@@ -210,9 +210,21 @@ export class VisualOffice {
   }
 
   bindEvents() {
-    // Account for object-fit: contain letterboxing so clicks map 1:1 to canvas coordinates
+    // Account for both desktop letterboxing AND mobile portrait 90° landscape rotation
     const getPos = (e) => {
       const rect = this.canvas.getBoundingClientRect();
+      const isRotatedMobile = window.matchMedia('(max-width: 820px) and (orientation: portrait)').matches;
+      if (isRotatedMobile) {
+        const scale = Math.min(rect.height / W, rect.width / H);
+        const drawH = W * scale;
+        const drawW = H * scale;
+        const offsetY = (rect.height - drawH) / 2;
+        const offsetX = (rect.width - drawW) / 2;
+        return {
+          x: (e.clientY - rect.top - offsetY) / scale,
+          y: (rect.right - e.clientX - offsetX) / scale
+        };
+      }
       const scale = Math.min(rect.width / W, rect.height / H);
       const drawW = W * scale;
       const drawH = H * scale;

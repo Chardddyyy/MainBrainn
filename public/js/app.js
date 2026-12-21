@@ -670,8 +670,11 @@ function renderSettingsModal() {
   if (profile) {
     $('accountStatusBanner').textContent = `${profile.email} · Signed in with full access to connected apps.`;
     $('accName').value = profile.name || '';
+    if ($('accUsername')) $('accUsername').value = profile.username || '';
     $('accEmail').value = profile.email || '';
     if ($('accPhone')) $('accPhone').value = profile.phone || '';
+    if ($('accBirthday')) $('accBirthday').value = profile.birthday || '';
+    if ($('accLocation')) $('accLocation').value = profile.location || '';
     $('accTitle').value = profile.title || 'Master';
     $('accPasswordWrap').hidden = true;
     $('accPassword').required = false;
@@ -747,11 +750,12 @@ function renderSettingsModal() {
         .join('')
     : '<p class="empty-note">No custom skills yet. Add one above so your AI can learn it.</p>';
 
-  // Render uploaded PDF / DOC / TXT knowledge files in both AI Skills and Instructions tabs
-  const docsHtml = knowledgeDocs.length
-    ? knowledgeDocs
-        .map(
-          (doc) => `
+  // Render uploaded PDF / DOC / TXT knowledge files strictly inside their own tab ('skills' vs 'rules')
+  const renderDocsFor = (cat) =>
+    knowledgeDocs
+      .filter((doc) => (doc.category || 'skills') === cat)
+      .map(
+        (doc) => `
         <div class="skill-item">
           <div class="skill-item-head">
             <div>
@@ -761,11 +765,12 @@ function renderSettingsModal() {
             <button type="button" class="text-btn" data-doc-delete="${doc.id}">Remove</button>
           </div>
         </div>`
-        )
-        .join('')
-    : '';
+      )
+      .join('');
+
   document.querySelectorAll('[data-docs-list]').forEach((el) => {
-    el.innerHTML = docsHtml;
+    const cat = el.dataset.docsList === 'rules' ? 'rules' : 'skills';
+    el.innerHTML = renderDocsFor(cat);
   });
 
   // 5. Special Instructions
@@ -1071,28 +1076,30 @@ $('avatarFileInput')?.addEventListener('change', (e) => {
   e.target.value = '';
 });
 
-// Knowledge Document Upload / Drag-and-Drop (PDF, DOC, DOCX, TXT, MD)
-async function handleKnowledgeFile(file) {
+// Knowledge Document Upload / Drag-and-Drop (PDF, DOC, DOCX, TXT, MD — scoped to 'skills' or 'rules')
+async function handleKnowledgeFile(file, category = 'skills') {
   if (!file) return;
   if (file.size > 5 * 1024 * 1024) {
     showSettingsToast('File must be under 5 MB.', true);
     return;
   }
-  showSettingsToast(`Analyzing "${file.name}" with AI...`);
+  const safeCat = category === 'rules' ? 'rules' : 'skills';
+  showSettingsToast(`Analyzing "${file.name}" for ${safeCat === 'rules' ? 'AI Rules' : 'AI Skills'}...`);
   const isText = /\.(txt|md|csv|json)$/i.test(file.name) || (file.type || '').startsWith('text/');
   const reader = new FileReader();
   reader.onload = async () => {
     try {
       const payload = isText
-        ? { filename: file.name, mimeType: file.type || 'text/plain', plainText: String(reader.result || '') }
+        ? { category: safeCat, filename: file.name, mimeType: file.type || 'text/plain', plainText: String(reader.result || '') }
         : {
+            category: safeCat,
             filename: file.name,
             mimeType: file.type || 'application/pdf',
             base64Data: String(reader.result || '').split(',')[1] || ''
           };
       const res = await api.uploadKnowledgeDoc(payload);
       applyState(res.state);
-      showSettingsToast(`AI learned "${file.name}" and applied it everywhere!`);
+      showSettingsToast(`Added "${file.name}" to ${safeCat === 'rules' ? 'AI Rules' : 'AI Skills'}!`);
     } catch (err) {
       showSettingsToast(err.message || 'Could not analyze file.', true);
     }
@@ -1102,10 +1109,11 @@ async function handleKnowledgeFile(file) {
 }
 
 document.querySelectorAll('[data-doc-dropzone]').forEach((zone) => {
+  const cat = zone.dataset.docDropzone === 'rules' ? 'rules' : 'skills';
   const input = zone.querySelector('.doc-file-input');
   input?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
-    if (file) handleKnowledgeFile(file);
+    if (file) handleKnowledgeFile(file, cat);
     e.target.value = '';
   });
   zone.addEventListener('dragover', (e) => {
@@ -1117,7 +1125,7 @@ document.querySelectorAll('[data-doc-dropzone]').forEach((zone) => {
     e.preventDefault();
     zone.classList.remove('dragover');
     const file = e.dataTransfer?.files?.[0];
-    if (file) handleKnowledgeFile(file);
+    if (file) handleKnowledgeFile(file, cat);
   });
 });
 
@@ -1134,10 +1142,51 @@ document.addEventListener('change', async (e) => {
   }
 });
 
-$('toggleDictTermsBtn')?.addEventListener('click', (e) => {
-  e.preventDefault();
-  const box = $('dictTermsBox');
-  if (box) box.hidden = !box.hidden;
+// Detailed Scroll-to-Agree Terms & Privacy Policy Modal
+function openTermsModal() {
+  const modal = $('termsModal');
+  const body = $('termsScrollBody');
+  const agreeBtn = $('termsAgreeBtn');
+  const hint = $('termsScrollHint');
+  if (!modal || !body) return;
+  modal.hidden = false;
+  body.scrollTop = 0;
+  const checkScroll = () => {
+    const atBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
+    if (agreeBtn) agreeBtn.disabled = !atBottom;
+    if (hint) hint.textContent = atBottom ? 'Ready — click to confirm your agreement' : 'Scroll to the bottom to enable agreement';
+  };
+  requestAnimationFrame(checkScroll);
+}
+
+function closeTermsModal() {
+  if ($('termsModal')) $('termsModal').hidden = true;
+}
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-open-terms]')) {
+    e.preventDefault();
+    openTermsModal();
+  }
+});
+
+$('termsCloseBtn')?.addEventListener('click', () => closeTermsModal());
+$('termsModal')?.addEventListener('click', (e) => {
+  if (e.target === $('termsModal')) closeTermsModal();
+});
+$('termsScrollBody')?.addEventListener('scroll', () => {
+  const body = $('termsScrollBody');
+  const agreeBtn = $('termsAgreeBtn');
+  const hint = $('termsScrollHint');
+  if (!body) return;
+  const atBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
+  if (agreeBtn) agreeBtn.disabled = !atBottom;
+  if (hint) hint.textContent = atBottom ? 'Ready — click to confirm your agreement' : 'Scroll to the bottom to enable agreement';
+});
+$('termsAgreeBtn')?.addEventListener('click', () => {
+  if ($('dictAgreeCheck')) $('dictAgreeCheck').checked = true;
+  closeTermsModal();
+  showSettingsToast('Terms & Conditions and Privacy Policy accepted.');
 });
 
 $('accountForm')?.addEventListener('submit', async (e) => {
@@ -1150,14 +1199,17 @@ $('accountForm')?.addEventListener('submit', async (e) => {
       return;
     }
     if (!$('dictAgreeCheck')?.checked) {
-      showSettingsToast('Please agree to the DICT & Data Privacy Terms (RA 10173) first.', true);
+      showSettingsToast('Please read and agree to the Terms & Conditions and Privacy Policy.', true);
       return;
     }
   }
   const payload = {
     name: $('accName').value.trim(),
+    username: $('accUsername')?.value.trim() || '',
     email: $('accEmail').value.trim(),
     phone: $('accPhone')?.value.trim() || '',
+    birthday: $('accBirthday')?.value.trim() || '',
+    location: $('accLocation')?.value.trim() || '',
     title: $('accTitle').value.trim() || 'Master',
     password,
     dict_accepted: Boolean($('dictAgreeCheck')?.checked)
@@ -1223,6 +1275,7 @@ document.addEventListener('submit', async (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if ($('termsModal') && !$('termsModal').hidden) { closeTermsModal(); return; }
     if ($('settingsModal') && !$('settingsModal').hidden) closeSettingsModal();
     if ($('officeInspector') && !$('officeInspector').hidden) $('officeInspector').hidden = true;
   }
@@ -1318,6 +1371,7 @@ function navigateTo(pageName, updateHash = true) {
 
   window.scrollTo({ top: 0, behavior: 'instant' });
   orb.setOrbVisible(target === 'home');
+  if ($('settingsBtn')) $('settingsBtn').hidden = target !== 'home';
   requestAnimationFrame(() => orb.resize());
 }
 
