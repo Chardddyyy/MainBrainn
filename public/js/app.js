@@ -1044,18 +1044,15 @@ function renderSettingsModal() {
   if ($('plansGrid')) {
     $('plansGrid').innerHTML = PLAN_TIERS.map((p) => {
       const isCurrent = activePlan === p.id;
-      const lockedForOwner = isOwnerAdvanced && p.id !== 'advanced';
       const btnLabel = isCurrent
-        ? (isOwnerAdvanced ? 'Owner Unlimited' : 'Current Plan')
-        : lockedForOwner
-          ? 'Included in Advanced'
-          : (p.id === 'free' ? 'Switch to Free' : `Upgrade (${p.name})`);
+        ? 'Current Plan'
+        : (p.id === 'free' ? 'Switch to Free' : `Upgrade (${p.name})`);
       return `
         <div class="plan-card${isCurrent ? ' active' : ''}">
           <div class="plan-name">${p.name}</div>
           <div class="plan-price">${p.price} <small>/ month</small></div>
           <ul class="plan-perks">${p.perks.map((x) => `<li>${x}</li>`).join('')}</ul>
-          <button type="button" class="${isCurrent || lockedForOwner ? 'send-btn' : 'speak-btn'}" data-upgrade-plan="${p.id}" data-plan-price="${p.price}" ${isCurrent || lockedForOwner ? 'disabled' : ''}>
+          <button type="button" class="${isCurrent ? 'send-btn' : 'speak-btn'}" data-upgrade-plan="${p.id}" data-plan-price="${p.price}" ${isCurrent ? 'disabled' : ''}>
             ${btnLabel}
           </button>
         </div>`;
