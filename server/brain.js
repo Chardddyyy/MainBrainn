@@ -23,7 +23,7 @@ function getUserTitle() {
 }
 
 function getUserFullName() {
-  return getActiveUser()?.name?.trim() || 'Richard Belen';
+  return getActiveUser()?.name?.trim() || 'Main Brain User';
 }
 
 function buildAiDirectives() {
@@ -248,7 +248,7 @@ export async function transcribeAndReplyWithGemini(audioBase64, mimeType = 'audi
   const directives = buildAiDirectives();
   const prompt = `You are a highly empathetic, precision speech-to-text & intelligent AI assistant. Listen very carefully and patiently to the user's audio — the speaker may have a soft, hoarse, uneven, accented (English or Filipino/Taglish), or slightly unclear voice. Use full sentence context to infer and reconstruct the EXACT intended natural English words cleanly!
 Return ONLY valid JSON with two keys:
-{"transcript":"clean, accurate, context-corrected English transcription of what the speaker intended — fix slurred or phonetic mishearings using context (e.g. 'people', 'email', 'office', 'meeting', 'summary', 'calendar', 'Facebook', 'Messenger', 'TikTok', 'Discord', 'GTA 6', 'Aprosopo', and format spoken email addresses like 'name@gmail.com' with no spaces; return empty string ONLY if completely silent)","reply":"concise natural reply in 1-2 short sentences, no markdown"}
+{"transcript":"clean, accurate, context-corrected English transcription of what the speaker intended — fix slurred or phonetic mishearings using context (e.g. 'people', 'email', 'office', 'meeting', 'summary', 'calendar', 'Facebook', 'Messenger', 'TikTok', 'Discord', 'GTA 6', and format spoken email addresses like 'name@gmail.com' with no spaces; return empty string ONLY if completely silent)","reply":"concise natural reply in 1-2 short sentences, no markdown"}
 Context: You are Main Brain, a loyal, sharp, respectful AI assistant. ${directives} You manage 10 agents (${agents.map((a) => a.short_name).join(', ')}) and ${projects.length} projects. Answer directly, naturally, and concisely.`;
 
   const models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
@@ -511,7 +511,7 @@ export async function processCommand(rawText, precomputedAiReply = null) {
                   role: 'user',
                   parts: [
                     {
-                      text: `Write a short, warm Facebook Page Messenger reply from the Aprosopo Page to "${recipientName}" based on this instruction: "${original}".
+                      text: `Write a short, warm Facebook Page Messenger reply to "${recipientName}" based on this instruction: "${original}".
 Rules:
 - Address ${recipientName} directly (NEVER use "Master", "Boss", or the page owner's nickname).
 - Keep it natural, polite, and 1–2 sentences.
@@ -533,7 +533,7 @@ Rules:
       }
     }
     if (!draftText) {
-      draftText = `Hi ${recipientName}! Thank you so much for supporting our Aprosopo page! (This is an AI-automated reply from Main Brain.)`;
+      draftText = `Hi ${recipientName}! Thank you so much for supporting our page! (This is an AI-automated reply from Main Brain.)`;
     }
 
     recordAgentRun('messenger');
@@ -548,7 +548,7 @@ Rules:
       addLog('Facebook Messenger', `Drafted real FB Page reply to ${recipientName} — awaiting ${title}'s approval.`, 'agent');
       return { reply, triggeredAgents: ['messenger'], pendingAction, action: 'draft_messenger' };
     }
-    const reply = `${title}, I drafted your Messenger reply: "${draftText}". Once a follower messages your Aprosopo page, their contact is automatically saved so Main Brain can send replies directly.`;
+    const reply = `${title}, I drafted your Messenger reply: "${draftText}". Once a follower messages your connected Facebook Page, their contact is automatically saved so Main Brain can send replies directly.`;
     addLog('Facebook Messenger', `Drafted FB Page reply: "${draftText}"`, 'agent');
     return { reply, triggeredAgents: ['messenger'], action: 'draft_messenger' };
   }

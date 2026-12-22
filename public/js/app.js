@@ -51,16 +51,16 @@ function showHomeApprovalCard(draft) {
   const submitBtn = card.querySelector('button[type="submit"]');
   if (draft.type === 'send_messenger') {
     if (roleEl) roleEl.textContent = 'Awaiting Your Approval · Facebook Page Messenger';
-    if (titleEl) titleEl.textContent = `Reply via Aprosopo Page`;
+    if (titleEl) titleEl.textContent = `Reply via Facebook Page`;
     if (submitBtn) submitBtn.textContent = 'Approve & Send Message';
     card.elements.to.type = 'text';
     card.elements.to.value = draft.recipient_name || '';
     card.elements.subject.required = false;
     card.elements.subject.style.display = 'none';
-    card.elements.subject.value = 'Aprosopo Facebook Page';
+    card.elements.subject.value = 'Facebook Page';
     card.elements.body.value = draft.text || '';
     card.hidden = false;
-    notifyDevice('Approval Needed · FB Messenger', `Ready to message ${draft.recipient_name} via Aprosopo`);
+    notifyDevice('Approval Needed · FB Messenger', `Ready to message ${draft.recipient_name}`);
     return;
   }
   if (roleEl) roleEl.textContent = 'Awaiting Your Approval · Real Gmail';
@@ -103,7 +103,7 @@ async function approveAndSendHomeEmail() {
       office.setBossBubble('Messenger Sent!');
       showPopupCircle('Message Sent', ['Messenger'], res.reply);
       schedulePopupHide(4000);
-      notifyDevice('Main Brain · Messenger Sent', `Sent to ${recipient_name} via Aprosopo Page`);
+      notifyDevice('Main Brain · Messenger Sent', `Sent to ${recipient_name} via Facebook Page`);
       return;
     }
     const to = card.elements.to.value.trim();
@@ -731,7 +731,7 @@ function openOfficeInspector(entityId, pendingAction = null) {
   const taskHints = {
     email: 'e.g. Send email to johnpaul@gmail.com about...',
     gcal: 'e.g. Check tomorrow schedule or add meeting...',
-    messenger: 'e.g. Draft auto-reply for Aprosopo inbox...',
+    messenger: 'e.g. Draft auto-reply for Facebook Page inbox...',
     fbpage: 'e.g. Draft IT portfolio post for Facebook...',
     fbreels: 'e.g. Prepare Reels caption for latest video...',
     tiktok: 'e.g. Draft TikTok affiliate hook & hashtags...',
@@ -1000,14 +1000,11 @@ function renderSettingsModal() {
   if ($('dangerZoneBox')) $('dangerZoneBox').hidden = !profile;
 
   // 7. Upgrade Plans (Free / Pro / Advanced + All Cards & E-Wallets Coming Soon)
-  const isOwnerAdvanced = String(profile?.email || '').toLowerCase() === 'richardbelen99@gmail.com';
-  const activePlan = isOwnerAdvanced ? 'advanced' : (profile?.plan || 'free');
+  const activePlan = profile?.plan || 'free';
   if ($('planStatusHint')) {
-    $('planStatusHint').textContent = isOwnerAdvanced
-      ? `Owner Account (${profile.name}) — Permanently Unlocked on ADVANCED (Unlimited Ultimate) · Prompts today: ${appState.stats?.todayPrompts ?? 0}`
-      : profile
-        ? `Current Plan: ${activePlan.toUpperCase()} · Prompts used today: ${appState.stats?.todayPrompts ?? 0}`
-        : 'Sign in or create an account to choose your plan. Guest mode uses Free tier limits.';
+    $('planStatusHint').textContent = profile
+      ? `Current Plan: ${activePlan.toUpperCase()} · Prompts used today: ${appState.stats?.todayPrompts ?? 0}`
+      : 'Sign in or create an account to choose your plan. Guest mode uses Free tier limits.';
   }
   const PLAN_TIERS = [
     {

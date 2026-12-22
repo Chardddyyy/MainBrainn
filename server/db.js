@@ -440,11 +440,11 @@ function seedOrUpgradeRoster() {
       VALUES (?, ?, ?, ?, ?, ?)
     `);
     const defaultMcps = [
-      ['gmail', 'Gmail', 'mcp://gmail-plugin', 'https://mail.google.com', 'Connect Gmail OAuth or Zapier MCP to sync inbox and send emails.', 'connected'],
-      ['gcalendar', 'Google Calendar', 'mcp://gcalendar-plugin', 'https://calendar.google.com', 'Connect Google Calendar OAuth to auto-sync your upcoming events.', 'connected'],
-      ['fb_page', 'Facebook Pages', 'https://mcp.zapier.com/api/mcp/s/facebook-pages', 'https://business.facebook.com', 'Authorize your Facebook Page in Zapier MCP to read posts & comments.', 'connected'],
-      ['messenger', 'Facebook Messenger', 'https://mcp.zapier.com/api/mcp/s/facebook-messenger', 'https://www.messenger.com', 'Connect Facebook Messenger in Zapier MCP for Page Inbox auto-replies.', 'connected'],
-      ['zapier', 'Zapier MCP Hub', 'https://mcp.zapier.com', 'https://mcp.zapier.com', 'Central hub to add or reconnect 10,000+ app actions & automated Zaps.', 'connected'],
+      ['gmail', 'Gmail', '', 'https://mail.google.com', 'Connect Gmail OAuth or Zapier MCP to sync inbox and send emails.', 'disconnected'],
+      ['gcalendar', 'Google Calendar', '', 'https://calendar.google.com', 'Connect Google Calendar OAuth to auto-sync your upcoming events.', 'disconnected'],
+      ['fb_page', 'Facebook Pages', '', 'https://business.facebook.com', 'Authorize your Facebook Page in Zapier MCP to read posts & comments.', 'disconnected'],
+      ['messenger', 'Facebook Messenger', '', 'https://www.messenger.com', 'Connect Facebook Messenger in Zapier MCP for Page Inbox auto-replies.', 'disconnected'],
+      ['zapier', 'Zapier MCP Hub', '', 'https://mcp.zapier.com', 'Central hub to add or reconnect 10,000+ app actions & automated Zaps.', 'disconnected'],
       ['tiktok', 'TikTok', '', 'https://www.tiktok.com/creator-center', 'Paste your TikTok MCP endpoint or connect via Zapier when ready.', 'disconnected'],
       ['discord', 'Discord', '', 'https://discord.com/developers/applications', 'Paste your Discord MCP/webhook endpoint to auto-post finished videos.', 'disconnected']
     ];
@@ -466,8 +466,6 @@ function seedOrUpgradeRoster() {
   if (getSetting('ai_special_instructions', null) === null) {
     setSetting('ai_special_instructions', 'Always respond in clear English and automatically translate any non-English user prompt into English.');
   }
-  // Ensure owner Richard Belen always holds the Unlimited Advanced tier
-  db.prepare("UPDATE user_accounts SET plan = 'advanced' WHERE lower(email) = 'richardbelen99@gmail.com'").run();
 }
 
 export function getSetting(key, fallback = null) {
@@ -733,11 +731,6 @@ export function deleteActiveUserAccount() {
 export function updateActiveUserPlan(plan) {
   const current = getActiveUser();
   if (!current) return null;
-  // Owner account Richard Belen is permanently locked to Unlimited Advanced tier
-  if (String(current.email || '').toLowerCase() === 'richardbelen99@gmail.com') {
-    db.prepare("UPDATE user_accounts SET plan = 'advanced' WHERE id = ?").run(current.id);
-    return getActiveUser();
-  }
   const safePlan = ['free', 'pro', 'advanced'].includes(plan) ? plan : 'free';
   db.prepare('UPDATE user_accounts SET plan = ? WHERE id = ?').run(safePlan, current.id);
   return getActiveUser();
@@ -817,9 +810,7 @@ export function createUserAccount({
   const cleanLoc = String(location || '').trim().slice(0, 80);
   const cleanTitle = String(title || 'Master').trim() || 'Master';
   const cleanAvatar = String(avatar || getSetting('user_avatar', 'preset:alex'));
-  const cleanPlan = cleanEmail === 'richardbelen99@gmail.com'
-    ? 'advanced'
-    : (['free', 'pro', 'advanced'].includes(plan) ? plan : 'free');
+  const cleanPlan = ['free', 'pro', 'advanced'].includes(plan) ? plan : 'free';
   const passwordHash = hashPassword(password);
   const info = db
     .prepare(
@@ -962,7 +953,7 @@ function safeJsonParse(str, fallback) {
   }
 }
 
-// --- Facebook Messenger Contacts (auto-learned from Aprosopo Page Messenger alerts) ---
+// --- Facebook Messenger Contacts (auto-learned from connected Page Messenger alerts) ---
 db.exec(`
   CREATE TABLE IF NOT EXISTS messenger_contacts (
     psid TEXT PRIMARY KEY,
@@ -1006,11 +997,6 @@ export function findMessengerContactByName(text) {
   }
   // 3. Fallback to most recent follower who messaged the page
   return contacts[0];
-}
-
-// Seed known live Aprosopo follower contact if table is empty
-if (db.prepare('SELECT COUNT(*) AS c FROM messenger_contacts').get()?.c === 0) {
-  upsertMessengerContact('30590522627201370', 'John Paul Gonzaga', 'Hello');
 }
 
 seedOrUpgradeRoster();

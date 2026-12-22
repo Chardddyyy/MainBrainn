@@ -321,7 +321,7 @@ const server = http.createServer(async (req, res) => {
       const to = String(body.to || '').trim();
       const subject = String(body.subject || '').trim();
       const rawMessage = String(body.body || '').trim();
-      const fullName = getActiveUser()?.name?.trim() || 'Richard Belen';
+      const fullName = getActiveUser()?.name?.trim() || 'Main Brain User';
       const hasSig = rawMessage.toLowerCase().includes(fullName.toLowerCase()) && /best regards/i.test(rawMessage);
       const message = hasSig
         ? rawMessage
@@ -377,19 +377,19 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify({
             recipient_id: recipientId,
             text,
-            page: '103802124693375'
+            page: String(process.env.FACEBOOK_PAGE_ID || '').trim()
           })
         });
         if (!zRes.ok) {
           throw new Error(`Zapier returned HTTP ${zRes.status}`);
         }
-        const confirmMsg = `Sent real Facebook Page Messenger reply to ${recipientName} ("${text.slice(0, 70)}").`;
+        const confirmMsg = `Sent Facebook Page Messenger reply to ${recipientName} ("${text.slice(0, 70)}").`;
         addLog('Facebook Messenger', confirmMsg, 'agent');
         incrementTotalRuns(1);
         const title = getActiveUser()?.title?.trim() || 'Master';
         return sendJson(res, 200, {
           sent: true,
-          reply: `Done, ${title}. Your Facebook Page Messenger reply to ${recipientName} has been sent via Aprosopo.`,
+          reply: `Done, ${title}. Your Facebook Page Messenger reply to ${recipientName} has been sent.`,
           state: getFullState()
         });
       } catch (err) {
@@ -775,10 +775,11 @@ function cleanEmailText(str) {
 
 // --- Live Auto-Sync: Pulls latest Gmail inbox emails every 20 seconds ---
 async function syncGmailInbox() {
+  if (!getActiveUser()) return;
   try {
     const { stdout } = await execFileAsync(
       'gmail',
-      ['readonly', 'read', 'in:inbox -subject:"New Aprosopo Messenger message"', '--json'],
+      ['readonly', 'read', 'in:inbox -subject:"New Facebook Page Messenger message"', '--json'],
       { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
     );
     const parsed = JSON.parse(stdout || '[]');
@@ -830,12 +831,13 @@ async function syncGmailInbox() {
   }
 }
 
-// --- Live Auto-Sync: Pulls real Aprosopo Messenger alerts delivered by Zapier into Gmail ---
+// --- Live Auto-Sync: Pulls real Page Messenger alerts delivered by Zapier into Gmail ---
 async function syncMessengerFromGmail() {
+  if (!getActiveUser()) return;
   try {
     const { stdout } = await execFileAsync(
       'gmail',
-      ['readonly', 'read', 'subject:"New Aprosopo Messenger message"', '--json'],
+      ['readonly', 'read', 'subject:"New Facebook Page Messenger message"', '--json'],
       { timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
     );
     const parsed = JSON.parse(stdout || '[]');
@@ -850,7 +852,7 @@ async function syncMessengerFromGmail() {
       const timeMatch = text.match(/Time:\s*([0-9T:.\-Z]+)/i);
       const bodyMatch = text.match(/Message:\s*(.+?)(?:\r?\n|Auto-reply sent:|$)/i);
 
-      const who = (fromMatch?.[1] || 'Aprosopo Follower').trim();
+      const who = (fromMatch?.[1] || 'Page Follower').trim();
       const psid = (psidMatch?.[1] || '').trim();
       const rawTime = timeMatch?.[1] || (msg.internalDate ? new Date(Number(msg.internalDate)).toISOString() : '');
       const d = rawTime ? new Date(rawTime) : null;
@@ -870,7 +872,7 @@ async function syncMessengerFromGmail() {
     if (details.length) {
       upsertSummary('messenger', {
         status: 'connected',
-        headline: `${details.length} live message${details.length === 1 ? '' : 's'} on Aprosopo Page Messenger (auto-replied by Zapier).`,
+        headline: `${details.length} live message${details.length === 1 ? '' : 's'} on Facebook Page Messenger.`,
         details
       });
     }
@@ -881,6 +883,7 @@ async function syncMessengerFromGmail() {
 
 // --- Live Auto-Sync: Pulls upcoming Google Calendar events (current year + next year ONLY) ---
 async function syncGoogleCalendar() {
+  if (!getActiveUser()) return;
   try {
     const nowDate = new Date();
     const startIso = nowDate.toISOString();
